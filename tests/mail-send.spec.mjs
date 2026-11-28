@@ -51,3 +51,42 @@ test('kullanıcı metni HTML olarak yorumlanmaz; bilinmeyen tür gönderilmez', 
   expect(m.html).toContain('&lt;img src=x');
   expect(renderOutbox({ kind: 'garip', data: {} }, app)).toBeNull();
 });
+
+test('havale_bilgi: tutar, ödeme kodu, banka ve IBAN (dörtlü gruplu); kaçış', () => {
+  const m = renderOutbox({ kind: 'havale_bilgi', data: { name: 'Ayşe Mülk', plan: 'kurumsal', units: 20, amount: 12000, ref: 'ANH-7K3P0A',
+    bank: 'Örnek <Bank>', holder: 'Anahtar A.Ş.', iban: 'TR' + '1'.repeat(24), note: 'Açıklamaya kodu yazın.' } });
+  expect(m.subject).toContain('ANH-7K3P0A');
+  expect(m.text).toContain('Merhaba Ayşe');
+  expect(m.text).toMatch(/12\.000,00/);
+  expect(m.text).toContain('TR11 1111');
+  expect(m.html).toContain('Örnek &lt;Bank&gt;');
+  expect(m.text).toContain('Kurumsal paketin (20 mülk)');
+});
+
+test('aidat_ozet: daire daire durum, kiracı öder notu, borç ve toplam; Sitem bağlantısı', () => {
+  const m = renderOutbox({ kind: 'aidat_ozet', data: { name: 'Ayşe Mülk', month: '2026-11', units: [
+    { org: 'Dalyan Sitesi', unit: 'A Blok No 5', payer: 'kiraci', status: 'open', due: 2500 },
+    { org: 'Dalyan Sitesi', unit: 'A Blok No 6', payer: 'malik', status: 'paid', due: 0 }] } }, 'https://anahtar.io');
+  expect(m.subject).toContain('Kasım 2026');
+  expect(m.text).toContain('A Blok No 5: ödenmedi (kiracı öder) · borç');
+  expect(m.text).toContain('A Blok No 6: ödendi');
+  expect(m.text).toMatch(/Toplam ödenmemiş: ₺2\.500/);
+  expect(m.html).toContain('https://anahtar.io/uygulama/sitem');
+});
+
+
+test('duyuru: tür rozeti, selam, metin, düğme bağlantısı ve alıcıya özel abonelik iptali; İngilizce', () => {
+  const m = renderOutbox({ kind: 'duyuru', data: { kind: 'feature', name: 'Ayşe Mülk', title: 'Konsolide raporlar geldi', body: 'Tüm mülklerinin <b>net</b> geliri.',
+    cta: 'Rapora git', url: '/uygulama/rapor', token: 'abc-123' } }, 'https://anahtar.io');
+  expect(m.subject).toBe('Konsolide raporlar geldi');
+  expect(m.html).toContain('Yeni özellik');
+  expect(m.html).toContain('Merhaba Ayşe,');
+  expect(m.html).toContain('&lt;b&gt;net&lt;/b&gt;');
+  expect(m.html).toContain('href="https://anahtar.io/uygulama/rapor"');
+  expect(m.html).toContain('https://anahtar.io/duyuru-iptal?t=abc-123');
+  expect(m.text).toContain('Duyuru e-postalarını alma: https://anahtar.io/duyuru-iptal?t=abc-123');
+  const en = renderOutbox({ kind: 'duyuru', lang: 'en', data: { kind: 'maintenance', title: 'Planned maintenance', body: 'x', token: 't' } }, 'https://anahtar.io');
+  expect(en.html).toContain('Maintenance');
+  expect(en.html).toContain('Unsubscribe from announcements');
+  expect(en.html).not.toContain('Rapora git');
+});

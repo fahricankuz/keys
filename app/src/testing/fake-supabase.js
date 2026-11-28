@@ -11,7 +11,7 @@ const TABLES = ['profiles','properties','property_shared','memberships','invites
                 'organizations','org_roles','org_members','org_invites',
                 'site_units','site_residents','site_charges','site_expenses','site_announcements','site_requests','site_budgets','site_turnovers','site_rent_changes','site_auto','site_meetings','site_meeting_replies','site_polls','site_votes','site_documents','site_investor_notes','mail_outbox','site_cash','site_recurring_expenses',
                 'site_projects','site_project_updates','site_request_messages','site_project_costs','site_contracts','site_bank_txns','rent_bank_txns',
-                'app_config','fx_rates','legal_requests','legal_notes','client_errors','function_logs','content_reports','user_blocks','customer_contacts','rent_certificates','admin_costs','admin_revenue_months','crm_leads','crm_notes','admin_emails'];
+                'app_config','fx_rates','legal_requests','legal_notes','client_errors','function_logs','content_reports','user_blocks','customer_contacts','rent_certificates','admin_costs','admin_revenue_months','crm_leads','crm_notes','admin_emails','pay_accounts','corp_payments','mail_outbox','announcements','announcement_recipients'];
 
 /** Açıklama kodu (migration havale_bilgileri → gen_pay_code): 6 karakter, karışan harf/rakam yok. */
 const payCode = () => Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
@@ -645,6 +645,11 @@ export function createClient(url, key, opts){
         const pname = id => (T.profiles.find(p => p.id === id) || {}).name || '';
         const pmail = id => (db.users.find(u => u.id === id) || {}).email || '';
         const setMaster = (oid, uid) => { T.org_members.forEach(m => { if (m.org_id === oid && m.is_master && m.user_id !== uid) m.is_master = false; });
+          // schema.sql → org_master_landlord: kiracı (eve kiracı olarak bağlı değilse) ve ekip (kimsenin ekibinde değilse) hesabı mülk sahibi olur.
+          // portfoy_master_rol: site, GYO, AVM ve depo master'ı mülk sahibine çevrilmez.
+          { const pr = T.profiles.find(x => x.id === uid), osec = (T.organizations.find(o => o.id === oid) || {}).sector;
+            if (pr && !['site','avm','depo','gyo'].includes(osec) && ((pr.role === 'tenant' && !T.memberships.some(m => m.user_id === uid && m.role === 'tenant'))
+                    || (pr.role === 'team' && !(T.team_members || []).some(m => m.member_id === uid)))) { pr.role = 'landlord'; pr.landlord_since = pr.landlord_since || now(); } }
           const m = mem(oid, uid); if (m) Object.assign(m, { is_master:true, role_id:null }); else T.org_members.push({ org_id:oid, user_id:uid, role_id:null, is_master:true, created_at:now() }); };
         if (name === 'investor_report_mail'){
           if (!can(A.oid, 'reports.view')) return err('Rapor yetkin yok');
@@ -817,7 +822,12 @@ export function createClient(url, key, opts){
           const mail = String(A.mail || '').trim().toLowerCase();
           if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) return err('Geçerli bir e-posta adresi yaz.', '22023');
           const u = db.users.find(x => x.email.toLowerCase() === mail);
-          if (u){ setMaster(A.oid, u.id); audit('org.master', A.oid, { email:mail }); return ok({ status:'set', user:u.id }); }
+          if (u){
+            const pr = T.profiles.find(x => x.id === u.id) || {};
+            if (pr.role === 'team' && (T.team_members || []).some(m => m.member_id === u.id)) return err('Bu hesap başka bir mülk sahibinin ekibinde; kurum yöneticisi için mülk sahibi hesabı gerekir.', '22023');
+            if (pr.role === 'tenant' && T.memberships.some(m => m.user_id === u.id && m.role === 'tenant')) return err('Bu hesap bir eve kiracı olarak bağlı; kurum yöneticisi için mülk sahibi hesabı gerekir.', '22023');
+            setMaster(A.oid, u.id); audit('org.master', A.oid, { email:mail }); return ok({ status:'set', user:u.id });
+          }
           T.org_invites = T.org_invites.filter(i => !(i.org_id === A.oid && i.master && !i.accepted_by));
           const c = code(); T.org_invites.push({ code:c, org_id:A.oid, role_id:null, master:true, email:mail, expires_at:new Date(Date.now() + 14 * 864e5).toISOString(), accepted_by:null });
           audit('org.master_invite', A.oid, { email:mail }); return ok({ status:'invited', code:c });
@@ -973,7 +983,7 @@ export function createClient(url, key, opts){
       if (name === 'add_landlord_role'){
         const p = db.tables.profiles.find(x => x.id === me);
         if (!p) return { data:null, error:{ message:'Oturum açılmamış', code:'42501' } };
-        if (p.role === 'team') return { data:null, error:{ message:'Ekip hesabı mülk sahibi hesabına dönüştürülemez', code:'22023' } };
+        if (p.role === 'team' && (db.tables.team_members || []).some(m => m.member_id === p.id)) return { data:null, error:{ message:'Ekip hesabı mülk sahibi hesabına dönüştürülemez', code:'22023' } };
         if (p.role !== 'landlord'){ p.role = 'landlord'; p.landlord_since = p.landlord_since || now(); persist(db); }
         return { data:'landlord', error:null };
       }
@@ -982,7 +992,14 @@ export function createClient(url, key, opts){
         const i = db.tables.invites.find(x => inviteNorm(x.code) === inviteNorm(args.invite_code));
         if (!i || i.accepted_by || (i.expires_at && new Date(i.expires_at) < new Date())) return { data:null, error:null };
         const p = db.tables.properties.find(x => x.id === i.property_id) || {}, o = db.tables.profiles.find(x => x.id === i.created_by) || {};
-        return { data:{ role:i.role || 'tenant', scope:i.scope, owner:o.name, property:p.name, valid:true, email_bound:!!String(i.email || '').trim() }, error:null };
+        return { data:{ role:i.role || 'tenant', scope:i.scope, owner:o.name, property:p.name, valid:true, email_bound:!!String(i.email || '').trim(),
+          invitee:{ name:i.name || '', email:i.email || '', phone:i.phone || '' } }, error:null };   // davet_bilgi_dolu
+      }
+      if (name === 'org_invite_info'){
+        const i = (db.tables.org_invites || []).find(x => inviteNorm(x.code) === inviteNorm(args.invite_code));
+        if (!i || i.accepted_by || (i.expires_at && new Date(i.expires_at) < new Date())) return { data:null, error:null };
+        const o = (db.tables.organizations || []).find(x => x.id === i.org_id) || {};
+        return { data:{ org:o.name, sector:o.sector, master:!!i.master, invitee:{ email:i.email || '' } }, error:null };
       }
       if (name === 'site_invite_info'){
         const T = db.tables, r = T.site_residents.find(x => inviteNorm(x.code) === inviteNorm(args.invite_code));
@@ -990,7 +1007,8 @@ export function createClient(url, key, opts){
         const u = T.site_units.find(x => x.id === r.unit_id) || {}, o = (T.organizations || []).find(x => x.id === r.org_id) || {};
         const unit = o.sector === 'site' ? (u.block ? u.block + (/(^|\s)(blok|bloğu|block)$/i.test(u.block) ? ' ' : ' Blok ') : '') + (/^\d/.test(String(u.no)) ? 'No ' : '') + u.no : (u.block ? u.block + ' · ' : '') + u.no;
         // migration davet_kodlari: ad maskeli (mask_name), telefon ve e-posta yok.
-        return { data:{ org:o.name, sector:o.sector, unit, role:r.role, name:maskName(r.name), email_bound:!!String(r.email || '').trim(), used:false }, error:null };
+        return { data:{ org:o.name, sector:o.sector, unit, role:r.role, name:maskName(r.name), email_bound:!!String(r.email || '').trim(), used:false,
+          invitee:{ name:r.name || '', email:r.email || '', phone:r.phone || '' } }, error:null };   // davet_bilgi_dolu
       }
       if (name === 'accept_site_invite'){
         const r = db.tables.site_residents.find(x => inviteNorm(x.code) === inviteNorm(args.invite_code));
@@ -1089,6 +1107,87 @@ export function createClient(url, key, opts){
         }));
         return { data: Object.values(groups).map(g => ({ cohort: g.cohort, role: g.role, size: g.size,
           active: Object.fromEntries(Object.entries(g.seen || {}).map(([m, set]) => [m, set.size])) })), error:null };
+      }
+      // schema.sql → duyurular (migration duyurular): kitle (rol), gece uyarısı (__fakequiet), kart/şerit, gördü/kapattı/tıkladı.
+      if (name.startsWith('admin_announcement') && !isAdmin(db, me)) return { data:null, error:{ message:'Yönetici yetkisi gerekli', code:'42501' } };
+      if (name === 'admin_announcement_save' || name === 'admin_announcement_count' || name === 'admin_announcement_send' || name === 'admin_announcement_test'
+          || name === 'admin_announcement_cancel' || name === 'admin_announcements' || name === 'my_announcements' || name === 'announcement_mark'){
+        const T = db.tables, A = args || {};
+        T.announcements = T.announcements || []; T.announcement_recipients = T.announcement_recipients || [];
+        const ok = (x) => { persist(db); return { data:x, error:null }; };
+        const audience = (aud) => {
+          const roles = (aud && aud.roles) || [];
+          return T.profiles.filter(p => !roles.length || (roles.includes('landlord') && p.role === 'landlord')
+            || (roles.includes('tenant') && T.memberships.some(m => m.user_id === p.id && m.role === 'tenant'))).map(p => p.id);
+        };
+        const R = (aid) => T.announcement_recipients.filter(r => r.announcement_id === aid && !r.test);
+        if (name === 'admin_announcement_count') return ok(audience(A.aud).length);
+        if (name === 'admin_announcement_save'){
+          const p = A.p || {};
+          if (p.id){ const a = T.announcements.find(x => x.id === p.id); Object.assign(a, p, { status:'draft' }); return ok(a.id); }
+          const id = T.announcements.reduce((m, x) => Math.max(m, x.id), 0) + 1;
+          T.announcements.push({ kind:'info', view:'card', body:'', title_en:'', body_en:'', cta:'', cta_en:'', url:'', audience:{}, ch_app:true, ch_push:false, ch_email:false, ...p, id, status:'draft', recipients:0, created_at: now(), sent_at:null });
+          return ok(id);
+        }
+        if (name === 'admin_announcement_test'){
+          if (!T.announcement_recipients.some(r => r.announcement_id === A.aid && r.user_id === me)) T.announcement_recipients.push({ announcement_id:A.aid, user_id:me, test:true });
+          return ok(null);
+        }
+        if (name === 'admin_announcement_send'){
+          const a = T.announcements.find(x => x.id === A.aid);
+          if (!['draft','scheduled'].includes(a.status)) return { data:null, error:{ message:'Bu duyuru zaten gönderildi', code:'22023' } };
+          if (a.ch_push && !A.force && localStorage.getItem('__fakequiet') === '1') return ok({ quiet:true });
+          for (const u of audience(a.audience)) if (!T.announcement_recipients.some(r => r.announcement_id === a.id && r.user_id === u))
+            T.announcement_recipients.push({ announcement_id:a.id, user_id:u, push_at: a.ch_push ? now() : null, mail_at: a.ch_email ? now() : null });
+          Object.assign(a, { status:'sent', sent_at: now(), recipients: R(a.id).length });
+          return ok({ sent:true, recipients: a.recipients });
+        }
+        if (name === 'admin_announcement_cancel'){ T.announcements.find(x => x.id === A.aid).status = 'cancelled'; return ok(null); }
+        if (name === 'admin_announcements') return ok(T.announcements.slice().reverse().map(a => ({ ...a,
+          reached: R(a.id).filter(r => r.push_at || r.mail_at).length, seen: R(a.id).filter(r => r.seen_at).length, clicked: R(a.id).filter(r => r.clicked_at).length })));
+        if (name === 'my_announcements') return ok(T.announcement_recipients.filter(r => r.user_id === me && !r.dismissed_at).map(r => [r, T.announcements.find(a => a.id === r.announcement_id)])
+          .filter(([r, a]) => a && a.ch_app && (['sending','sent'].includes(a.status) || (r.test && ['draft','scheduled'].includes(a.status))))
+          .map(([r, a]) => ({ id:a.id, kind:a.kind, view:a.view, title:a.title, body:a.body, title_en:a.title_en, body_en:a.body_en, cta:a.cta, cta_en:a.cta_en, url:a.url, seen: !!r.seen_at })));
+        if (name === 'announcement_mark'){
+          const r = T.announcement_recipients.find(x => x.announcement_id === A.aid && x.user_id === me);
+          if (r){ r.seen_at = r.seen_at || now(); if (A.what === 'dismiss') r.dismissed_at = now(); if (A.what === 'click') r.clicked_at = now(); }
+          return ok(null);
+        }
+      }
+      // schema.sql → admin_pay_request / admin_pay_set (migration kurumsal_odeme) ile aynı kurallar.
+      if (name === 'admin_pay_request' || name === 'admin_pay_set'){
+        const err = (m, code = '42501') => ({ data:null, error:{ message:m, code } }), ok = (x) => { persist(db); return { data:x, error:null }; }, A = args;
+        if (!isAdmin(db, me)) return err('Yönetici yetkisi gerekli');
+      }
+      if (name === 'admin_pay_request'){
+        const err = (m, code = '42501') => ({ data:null, error:{ message:m, code } }), ok = (x) => { persist(db); return { data:x, error:null }; }, A = args;
+        const p = A.p || {}, T = db.tables;
+        if (!['havale','pos'].includes(p.method)) return err('Ödeme yöntemi seç', '22023');
+        if (!(Number(p.amount) > 0)) return err('Tutarı yaz', '22023');
+        const acc = p.method === 'havale' ? (T.pay_accounts.find(a => a.id === p.account_id) || T.pay_accounts.find(a => a.is_default) || T.pay_accounts[0]) : null;
+        if (p.method === 'havale' && !acc) return err('Önce Ödeme ayarlarından banka hesabı ekle', '22023');
+        const u = db.users.find(x => x.id === A.uid) || {}, pr = T.profiles.find(x => x.id === A.uid) || {};
+        const r = { id:uuid(), user_id:A.uid, method:p.method, plan:p.plan, units:Number(p.units), sector:p.plan === 'kurumsal' ? p.sector : null, until:p.until || null,
+          amount:Number(p.amount), ref:'ANH-' + uuid().replace(/-/g, '').slice(0, 6).toUpperCase(), status:'pending',
+          account: acc ? { bank:acc.bank, holder:acc.holder, iban:acc.iban, note:acc.note || '' } : null, why:p.why || '', created_at:now(), paid_at:null };
+        T.corp_payments.push(r);
+        if (acc) T.mail_outbox.push({ kind:'havale_bilgi', to_email:u.email, data:{ amount:r.amount, ref:r.ref, iban:acc.iban }, dedupe:'havale-' + r.ref });
+        persist(db);
+        return ok({ id:r.id, ref:r.ref, email:u.email, phone:pr.phone || '', name:pr.name || '', account:r.account });
+      }
+      if (name === 'admin_pay_set'){
+        const err = (m, code = '42501') => ({ data:null, error:{ message:m, code } }), ok = (x) => { persist(db); return { data:x, error:null }; }, A = args;
+        const r = db.tables.corp_payments.find(x => x.id === A.pid);
+        if (!r) return err('Ödeme bulunamadı', 'P0002');
+        if (r.status !== 'pending') return err('Bu ödeme zaten sonuçlandı', '22023');
+        if (A.st === 'paid'){
+          r.status = 'paid'; r.paid_at = now();
+          db.tables.subscriptions = db.tables.subscriptions.filter(x => !(x.user_id === r.user_id && x.store === 'admin'));
+          db.tables.subscriptions.push({ user_id:r.user_id, entitlement:'pro', product_id:r.plan === 'kurumsal' ? 'kurumsal' : r.plan + '_' + r.units + '_aylik', store:'admin',
+            expires_at:r.until, active:true, will_renew:false, units:r.units, sector:r.sector, updated_at:now() });
+        } else r.status = 'cancelled';
+        persist(db);
+        return ok(null);
       }
       if (name === 'admin_subscriptions'){
         if (!isAdmin(db, me)) return { data:null, error:{ message:'Yönetici yetkisi gerekli', code:'42501' } };
@@ -1259,6 +1358,17 @@ export function createClient(url, key, opts){
           db.tables.subscriptions = db.tables.subscriptions.filter(x => x.user_id !== me);
           db.tables.subscriptions.push(Object.assign({ user_id:me }, db.nextSubscription));
           persist(db);
+        }
+        // Sanal POS (supabase/functions/pos): testte db.posConfigured ile açılır; bağlantı sahte adres.
+        if (name === 'pos'){
+          const b = (opts && opts.body) || {};
+          if (b.action === 'status') return { data:{ configured: !!db.posConfigured, provider:'moka' }, error:null };
+          if (b.action === 'link'){
+            const p = db.tables.corp_payments.find(x => x.id === b.id && x.method === 'pos' && x.status === 'pending');
+            if (!db.posConfigured || !p) return { data:null, error:{ message:'Sanal POS henüz bağlı değil' } };
+            p.provider = 'moka'; p.pay_url = 'https://odeme.example/' + p.ref; persist(db);
+            return { data:{ url:p.pay_url }, error:null };
+          }
         }
         return { data:{ ok:true }, error:null };
       }

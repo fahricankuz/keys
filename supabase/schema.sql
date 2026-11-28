@@ -9944,3 +9944,1154 @@ begin
   return n;
 end $function$;
 revoke execute on function public.billing_reminders(date) from public, anon, authenticated;
+
+-- ===== migration: 20261123134048_kurum_master_mulk_sahibi.sql =====
+-- Kurum master yöneticisi mülk sahibi hesabı olur: ekip hesabı da çevrilir.
+-- Sorun: master daveti yeni kişiye "Hesap oluştur" ile EKİP hesabı açtırıyordu. org_master_landlord yalnız kiracı hesabını çevirdiği
+-- için master ekip hesabı kalıyor; kurumun mülkleri master'ın hesabına eklendiğinden yönetici panelindeki "Mülk ekle"
+-- "Bu hesap mülk sahibi hesabı değil" diye reddediliyordu.
+-- Çözüm: org_master_landlord (org_members tetikleyicisi, master atanınca ve davet kabulünde çalışır) başka bir mülk sahibinin ekibinde
+-- olmayan ekip hesabını da çevirir; landlord_since o an yazılır (add_landlord_role ile aynı). Yönetici panelinden çevrilemeyecek
+-- hesap (başka birinin ekibindeki ekip hesabı, bir eve kiracı olarak bağlı kiracı) master atanamaz, açık uyarı verir.
+-- Mevcut master'lar da çevrilir. Eski istemciyle uyumlu; yeniden çalıştırılabilir.
+
+/** Kurumun master yöneticisini mülk sahibi yapar: kiracı hesabı (hiçbir eve kiracı olarak bağlı değilse) ya da ekip hesabı
+    (hiçbir mülk sahibinin ekibinde değilse). Diğerlerinde bir şey yapmaz. */
+create or replace function public.org_master_landlord(uid uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform set_config('anahtar.system', '1', true);
+  update public.profiles set role = 'landlord', landlord_since = coalesce(landlord_since, now())
+   where id = uid
+     and ((role = 'tenant' and not exists (select 1 from public.memberships m where m.user_id = uid and m.role = 'tenant'))
+       or (role = 'team' and not exists (select 1 from public.team_members t where t.member_id = uid)));
+  perform set_config('anahtar.system', '', true);
+end $$;
+revoke execute on function public.org_master_landlord(uuid) from public, anon, authenticated;
+
+create or replace function public.admin_org_set_master(oid uuid, mail text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid;
+  c text;
+  oname text;
+begin
+  if not public.is_admin() then raise exception 'Yönetici yetkisi gerekli' using errcode = '42501'; end if;
+  select name into oname from public.organizations where id = oid;
+  if not found then raise exception 'Kurum bulunamadı' using errcode = 'P0002'; end if;
+  mail := lower(btrim(coalesce(mail, '')));
+  if mail !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'Geçerli bir e-posta adresi yaz.' using errcode = '22023'; end if;
+  select id into uid from auth.users where lower(email) = mail;
+  if uid is not null and exists (select 1 from public.profiles where id = uid) then
+    -- Master mülk sahibi hesabı olmalı (kurumun mülkleri onun hesabına eklenir). Çevrilemeyecek hesap atanmaz:
+    -- başka bir mülk sahibinin ekibindeki ekip hesabı ve bir eve kiracı olarak bağlı kiracı hesabı.
+    if exists (select 1 from public.profiles where id = uid and role = 'team') and exists (select 1 from public.team_members where member_id = uid) then
+      raise exception 'Bu hesap başka bir mülk sahibinin ekibinde; kurum yöneticisi için mülk sahibi hesabı gerekir.' using errcode = '22023';
+    end if;
+    if exists (select 1 from public.profiles where id = uid and role = 'tenant') and exists (select 1 from public.memberships m where m.user_id = uid and m.role = 'tenant') then
+      raise exception 'Bu hesap bir eve kiracı olarak bağlı; kurum yöneticisi için mülk sahibi hesabı gerekir.' using errcode = '22023';
+    end if;
+    update public.org_members set is_master = false where org_id = oid and is_master and user_id <> uid;
+    insert into public.org_members (org_id, user_id, role_id, is_master) values (oid, uid, null, true)
+    on conflict (org_id, user_id) do update set is_master = true, role_id = null;
+    perform public.audit('org.master', oid::text, jsonb_build_object('user', uid, 'email', mail));
+    insert into public.notifications (user_id, title, body, url, tag)
+    values (uid, 'Kurum yöneticisi olarak atandın',
+            oname || ' kurumunun yöneticisi oldun. Panelinden ekibi, kişileri ve ayarları yönetebilirsin.',
+            '/uygulama', 'acct-org-' || floor(extract(epoch from clock_timestamp()))::text)
+    on conflict do nothing;
+    return jsonb_build_object('status', 'set', 'user', uid);
+  end if;
+  delete from public.org_invites where org_id = oid and master and accepted_by is null;
+  insert into public.org_invites (org_id, master, email) values (oid, true, mail) returning code into c;
+  perform public.audit('org.master_invite', oid::text, jsonb_build_object('email', mail));
+  insert into public.mail_outbox (kind, to_email, lang, data, dedupe)
+  values ('org_master_invite', mail, 'tr', jsonb_build_object('org', oname, 'code', c), c)
+  on conflict do nothing;
+  return jsonb_build_object('status', 'invited', 'code', c);
+end $$;
+
+create or replace function public.admin_add_property(owner_uid uuid, p jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  r text;
+  nm text := btrim(coalesce(p ->> 'name', ''));
+  pid text;
+  o public.organizations;
+  lim int;
+  n int;
+  sd date := coalesce(nullif(p ->> 'start_date', '')::date, current_date);
+begin
+  if not public.is_admin() then raise exception 'Yönetici yetkisi gerekli' using errcode = '42501'; end if;
+  select role into r from public.profiles where id = owner_uid;
+  if r is null then raise exception 'Hesap bulunamadı' using errcode = 'P0002'; end if;
+  if r = 'team' then raise exception 'Bu hesap ekip hesabı; mülk yalnız mülk sahibi hesabına eklenir. Kurum yöneticisini mülk sahibi hesabıyla yeniden ata.' using errcode = '22023'; end if;
+  if r <> 'landlord' then raise exception 'Bu hesap mülk sahibi hesabı değil' using errcode = '22023'; end if;
+  if length(nm) < 2 then raise exception 'Mülk adını yaz' using errcode = '22023'; end if;
+  insert into public.properties (owner_id, name, addr, prop_type, area, rent, due_day, aidat, deposit, start_date, contract_end)
+  values (owner_uid, nm, left(coalesce(p ->> 'addr', ''), 300), coalesce(nullif(p ->> 'prop_type', ''), 'Konut'),
+          nullif(p ->> 'area', '')::numeric, coalesce(nullif(p ->> 'rent', '')::numeric, 0), coalesce(nullif(p ->> 'due_day', '')::int, 1),
+          coalesce(nullif(p ->> 'aidat', '')::numeric, 0), coalesce(nullif(p ->> 'deposit', '')::numeric, 0), sd,
+          coalesce(nullif(p ->> 'contract_end', '')::date, (sd + interval '1 year')::date))
+  returning id into pid;
+  o := public.master_org(owner_uid);
+  if o.id is not null then
+    lim := o.units;
+    select count(*) into n from public.properties x where x.org_id = o.id or x.owner_id = owner_uid;
+  else
+    lim := (public.access_state(owner_uid) ->> 'units')::int;
+    select count(*) into n from public.properties x where x.owner_id = owner_uid;
+  end if;
+  perform public.audit('property.add', pid, jsonb_build_object('owner', owner_uid, 'name', nm));
+  return jsonb_build_object('id', pid, 'count', n, 'limit', lim, 'over', lim is not null and n > lim);
+end $$;
+
+-- Mevcut master'lar.
+do $$
+declare m uuid;
+begin
+  for m in select distinct user_id from public.org_members where is_master loop
+    perform public.org_master_landlord(m);
+  end loop;
+end $$;
+
+-- ===== migration: 20261123144818_malik_aidat_bildirim.sql =====
+-- Malike aidat gecikme ve ödendi bildirimi.
+-- Aidatı kiracı ödeyen dairede (site_payer = 'kiraci') son ödeme gününden 5 gün geçtiği hâlde ödenmemiş tahakkuk için dairenin
+-- uygulamaya bağlı malikine bir kez bildirim gider ("aidat-malik-late-<tahakkuk>"); bildirim tetikleyicisi telefon bildirimini ve
+-- e-postayı gönderir. Malike gecikme bildirimi gitmiş tahakkuk ödenince bir kez "ödendi" bildirimi gider.
+-- Malik bunu Ayarlar → Bildirimler → "Kiracım aidatı geciktirince" ile kapatır (profiles.settings.malikAidat, varsayılan açık).
+-- İlk çalıştırmada eski borçlar için toplu bildirim olmasın diye yalnız son 40 günde geciken tahakkuklar sayılır.
+-- Yeni işlev, tetikleyici ve zamanlanmış iş; eski istemciyle uyumlu, yeniden çalıştırılabilir.
+
+create or replace function public.site_malik_late(today date default (now() at time zone 'Europe/Istanbul')::date)
+returns int language plpgsql security definer set search_path = public as $$
+declare before int;
+begin
+  select count(*) into before from public.notifications;
+  insert into public.notifications (user_id, title, body, url, tag)
+  select distinct on (r.user_id, c.id) r.user_id,
+         public.unit_label(c.unit_id) || ': kiracı aidatı ödemedi',
+         o.name || ' · ' || to_char(to_date(c.month, 'YYYY-MM'), 'MM.YYYY') || ' ' || public.charge_word(c.kind, c.title) || ' '
+           || public.fmt_tl(c.amount - case when c.status = 'partial' then c.paid_amount else 0 end)
+           || ' henüz ödenmedi; son gün ' || to_char(c.last_day, 'DD.MM.YYYY') || ' idi.',
+         '/uygulama/sitem', 'aidat-malik-late-' || c.id
+  from (select x.*, coalesce(x.due_on, (date_trunc('month', to_date(x.month, 'YYYY-MM')) + interval '1 month' - interval '1 day')::date) as last_day
+          from public.site_charges x where x.status in ('open','partial','rejected')) c
+  join public.organizations o on o.id = c.org_id and o.status = 'active' and o.sector = 'site'
+  join public.site_residents r on r.unit_id = c.unit_id and r.role = 'malik' and r.user_id is not null
+  left join public.profiles pr on pr.id = r.user_id
+  where today - c.last_day between 5 and 40
+    and public.site_payer(c.unit_id) = 'kiraci'
+    and coalesce((pr.settings ->> 'malikAidat')::boolean, true)
+    and not exists (select 1 from public.notifications n where n.user_id = r.user_id and n.tag = 'aidat-malik-late-' || c.id)
+  on conflict do nothing;
+  return (select count(*) from public.notifications) - before;
+end $$;
+revoke execute on function public.site_malik_late(date) from public, anon, authenticated;
+
+/** Gecikme bildirimi gitmiş tahakkuk ödenince aynı maliklere bir kez "ödendi" bildirimi. */
+create or replace function public.site_malik_paid()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.status = 'paid' and old.status is distinct from 'paid' then
+    insert into public.notifications (user_id, title, body, url, tag)
+    select n.user_id, public.unit_label(new.unit_id) || ': aidat ödendi',
+           to_char(to_date(new.month, 'YYYY-MM'), 'MM.YYYY') || ' ' || public.charge_word(new.kind, new.title) || ' ödendi.',
+           '/uygulama/sitem', 'aidat-malik-paid-' || new.id
+    from public.notifications n left join public.profiles pr on pr.id = n.user_id
+    where n.tag = 'aidat-malik-late-' || new.id
+      and coalesce((pr.settings ->> 'malikAidat')::boolean, true)
+      and not exists (select 1 from public.notifications m where m.user_id = n.user_id and m.tag = 'aidat-malik-paid-' || new.id)
+    on conflict do nothing;
+  end if;
+  return null;
+end $$;
+revoke execute on function public.site_malik_paid() from public, anon, authenticated;
+drop trigger if exists site_malik_paid on public.site_charges;
+create trigger site_malik_paid after update of status on public.site_charges
+  for each row execute function public.site_malik_paid();
+
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'anahtar-site-malik';
+    perform cron.schedule('anahtar-site-malik', '7 6 * * *', 'select public.site_malik_late()');
+  end if;
+end $$;
+
+-- ===== migration: 20261124193935_kurumsal_odeme.sql =====
+-- Kurumsal ödeme: yönetici panelinde banka hesapları, "Paket ver"de Havale/EFT ve Sanal POS ile ödeme isteği.
+-- pay_accounts: anahtar'ın banka hesapları (yalnız yönetici okur/yazar). corp_payments: ödeme istekleri; ödeme alınınca paket tanımlanır.
+-- Havale/EFT isteği müşterinin e-postasına tutar, banka bilgisi ve açıklama koduyla gider (mail_outbox 'havale_bilgi').
+-- Sanal POS: ödeme bağlantısı "pos" Edge Function'ında sağlayıcıdan (Moka) alınır; ödeme onayı yalnız sunucudan pay_confirm ile işlenir.
+-- Paket tanımlama gövdesi grant_plan'a taşındı (yetki denetimsiz iç işlev); admin_set_plan yetkiyi denetleyip onu çağırır (davranış aynı).
+-- 7 gün içinde ödenmeyen istek için yöneticilere bir kez hatırlatma. Yeni tablolar ve işlevler; eski istemciyle uyumlu, yeniden çalıştırılabilir.
+
+create table if not exists public.pay_accounts (
+  id         uuid primary key default gen_random_uuid(),
+  bank       text not null check (length(btrim(bank)) between 2 and 80),
+  holder     text not null check (length(btrim(holder)) between 2 and 120),
+  iban       text not null check (iban ~ '^TR[0-9]{24}$'),
+  note       text not null default '' check (length(note) <= 300),
+  is_default boolean not null default false,
+  created_at timestamptz not null default now()
+);
+alter table public.pay_accounts enable row level security;
+drop policy if exists pay_accounts_admin on public.pay_accounts;
+create policy pay_accounts_admin on public.pay_accounts for all to authenticated using (public.is_admin()) with check (public.is_admin());
+grant select, insert, update, delete on public.pay_accounts to authenticated;
+create unique index if not exists pay_accounts_one_default on public.pay_accounts (is_default) where is_default;
+
+create table if not exists public.corp_payments (
+  id           uuid primary key default gen_random_uuid(),
+  user_id      uuid not null references public.profiles(id) on delete cascade,
+  method       text not null check (method in ('havale','pos')),
+  plan         text not null check (plan in ('tek','bes','kurumsal')),
+  units        int not null check (units >= 1),
+  sector       text,
+  until        timestamptz,
+  amount       numeric not null check (amount > 0),
+  ref          text not null unique default ('ANH-' || upper(substr(md5(gen_random_uuid()::text), 1, 6))),
+  status       text not null default 'pending' check (status in ('pending','paid','cancelled')),
+  account      jsonb,
+  provider     text,
+  provider_ref text,
+  pay_url      text,
+  why          text not null default '',
+  created_by   uuid references public.profiles(id) on delete set null,
+  created_at   timestamptz not null default now(),
+  paid_at      timestamptz
+);
+create index if not exists corp_payments_user on public.corp_payments (user_id);
+alter table public.corp_payments enable row level security;
+drop policy if exists corp_payments_admin_read on public.corp_payments;
+create policy corp_payments_admin_read on public.corp_payments for select to authenticated using (public.is_admin());
+grant select on public.corp_payments to authenticated;
+
+alter table public.mail_outbox drop constraint if exists mail_outbox_kind_check;
+alter table public.mail_outbox add constraint mail_outbox_kind_check
+  check (kind in ('account_deleted', 'plan_choice', 'org_master_invite', 'investor_report', 'admin_message', 'havale_bilgi'));
+
+/** Paketi tanımlar (yetki denetimsiz iç işlev: admin_set_plan ve pay_confirm çağırır). */
+create or replace function public.grant_plan(uid uuid, plan text, until timestamptz, why text, unit_count int default null, sec text default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare pid text; nm text; gone int; msg text;
+begin
+  if coalesce(plan, '') = '' then
+    delete from public.subscriptions where user_id = uid and store = 'admin';
+    get diagnostics gone = row_count;
+    if gone > 0 then
+      insert into public.notifications (user_id, title, body, url, tag)
+      values (uid, 'Paketin kaldırıldı', 'Hesabına tanımlanan paket kaldırıldı. Sorun olduğunu düşünüyorsan info@anahtar.io adresine yazabilirsin.',
+              '/uygulama/ayarlar', 'bill-planoff-' || floor(extract(epoch from clock_timestamp()))::text)
+      on conflict do nothing;
+    end if;
+  elsif plan not in ('tek','bes','kurumsal') then
+    raise exception 'Geçersiz paket' using errcode = '22023';
+  else
+    if plan in ('tek','bes') then
+      if unit_count is null or unit_count < 1 or unit_count > 9 then
+        raise exception 'Mülk adedi 1-9 olmalı' using errcode = '22023';
+      end if;
+      sec := null;
+      pid := plan || '_' || unit_count || '_aylik';
+    else
+      if unit_count is null or unit_count < 1 or unit_count > 1000000 then
+        raise exception 'Mülk adedi gerekli' using errcode = '22023';
+      end if;
+      if sec is null or sec not in ('site','avm','gyo','depo','emlak','family','diger') then
+        raise exception 'Sektör gerekli' using errcode = '22023';
+      end if;
+      pid := 'kurumsal';
+    end if;
+    insert into public.subscriptions (user_id, entitlement, product_id, store, expires_at, active, will_renew, units, sector, updated_at)
+    values (uid, 'pro', pid, 'admin', until, true, false, unit_count, sec, now())
+    on conflict (user_id) do update set product_id = excluded.product_id, store = 'admin', expires_at = excluded.expires_at,
+      active = true, will_renew = false, billing_issue = false, units = excluded.units, sector = excluded.sector, updated_at = now();
+    nm := case plan when 'tek' then 'Başlangıç' when 'bes' then 'Profesyonel' else 'Kurumsal' end;
+    msg := 'Hesabına ' || nm || ' paketi tanımlandı · ' || unit_count || ' mülk'
+              || case when until is null then ' · süresiz' else ' · bitiş ' || to_char(until at time zone 'Europe/Istanbul', 'DD.MM.YYYY') end || '.';
+    -- Aynı paket kısa sürede yeniden tanımlanırsa (çift tıklama, tekrar deneme) aynı bildirim ikinci kez eklenmez.
+    if not exists (select 1 from public.notifications where user_id = uid and title = 'Paketin tanımlandı' and body = msg
+                   and created_at > now() - interval '10 minutes') then
+    insert into public.notifications (user_id, title, body, url, tag)
+    values (uid, 'Paketin tanımlandı',
+            msg,
+            '/uygulama/ayarlar', 'bill-plan-' || floor(extract(epoch from clock_timestamp()))::text || '-' || substr(md5(msg), 1, 6))
+    on conflict do nothing;
+    end if;
+  end if;
+  perform public.audit('plan.set', uid::text, jsonb_build_object('plan', nullif(plan, ''), 'until', until, 'reason', why,
+    'units', unit_count, 'sector', sec));
+end $$;
+revoke execute on function public.grant_plan(uuid, text, timestamptz, text, int, text) from public, anon, authenticated;
+
+create or replace function public.admin_set_plan(uid uuid, plan text, until timestamptz, why text, unit_count int default null, sec text default null)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Yönetici yetkisi gerekli' using errcode = '42501'; end if;
+  perform public.grant_plan(uid, plan, until, why, unit_count, sec);
+end $$;
+grant execute on function public.admin_set_plan(uuid, text, timestamptz, text, int, text) to authenticated;
+
+/** Yönetici: ödeme isteği. p: {method: 'havale'|'pos', plan, units, sector?, until?, amount, account_id?, why}.
+    Havale: seçilen (yoksa varsayılan) hesabın bilgisi istekte saklanır, müşteriye e-posta kuyruğa girer.
+    Döner: {id, ref, email, phone, account}. Sanal POS bağlantısını "pos" fonksiyonu ekler. */
+create or replace function public.admin_pay_request(uid uuid, p jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  m text := p ->> 'method'; pl text := p ->> 'plan'; n int := nullif(p ->> 'units', '')::int; sec text := nullif(p ->> 'sector', '');
+  amt numeric := nullif(p ->> 'amount', '')::numeric; til timestamptz := nullif(p ->> 'until', '')::timestamptz;
+  acc public.pay_accounts; r public.corp_payments; mail text; ph text; nm text;
+begin
+  if not public.is_admin() then raise exception 'Yönetici yetkisi gerekli' using errcode = '42501'; end if;
+  if m is null or m not in ('havale','pos') then raise exception 'Ödeme yöntemi seç' using errcode = '22023'; end if;
+  if pl is null or pl not in ('tek','bes','kurumsal') then raise exception 'Geçersiz paket' using errcode = '22023'; end if;
+  if n is null or n < 1 or (pl <> 'kurumsal' and n > 9) then raise exception 'Mülk adedi geçersiz' using errcode = '22023'; end if;
+  if pl = 'kurumsal' and (sec is null or sec not in ('site','avm','gyo','depo','emlak','family','diger')) then raise exception 'Sektör gerekli' using errcode = '22023'; end if;
+  if amt is null or amt <= 0 then raise exception 'Tutarı yaz' using errcode = '22023'; end if;
+  if length(btrim(coalesce(p ->> 'why', ''))) = 0 then raise exception 'Gerekçe yaz' using errcode = '22023'; end if;
+  select lower(email) into mail from auth.users where id = uid;
+  if mail is null then raise exception 'Hesap bulunamadı' using errcode = 'P0002'; end if;
+  select phone, name into ph, nm from public.profiles where id = uid;
+  if m = 'havale' then
+    select * into acc from public.pay_accounts where id = nullif(p ->> 'account_id', '')::uuid;
+    if acc.id is null then select * into acc from public.pay_accounts where is_default; end if;
+    if acc.id is null then select * into acc from public.pay_accounts order by created_at limit 1; end if;
+    if acc.id is null then raise exception 'Önce Ödeme ayarlarından banka hesabı ekle' using errcode = '22023'; end if;
+  end if;
+  insert into public.corp_payments (user_id, method, plan, units, sector, until, amount, account, why, created_by)
+  values (uid, m, pl, n, case when pl = 'kurumsal' then sec end, til, round(amt, 2),
+          case when m = 'havale' then jsonb_build_object('bank', acc.bank, 'holder', acc.holder, 'iban', acc.iban, 'note', acc.note) end,
+          btrim(p ->> 'why'), auth.uid())
+  returning * into r;
+  if m = 'havale' then
+    insert into public.mail_outbox (kind, to_email, lang, data, dedupe)
+    values ('havale_bilgi', mail, 'tr', jsonb_build_object('name', nm, 'plan', pl, 'units', n, 'amount', r.amount, 'ref', r.ref,
+            'until', til, 'bank', acc.bank, 'holder', acc.holder, 'iban', acc.iban, 'note', acc.note), 'havale-' || r.ref)
+    on conflict do nothing;
+  end if;
+  perform public.audit('pay.request', uid::text, jsonb_build_object('ref', r.ref, 'method', m, 'plan', pl, 'units', n, 'amount', r.amount));
+  return jsonb_build_object('id', r.id, 'ref', r.ref, 'email', mail, 'phone', coalesce(ph, ''), 'name', coalesce(nm, ''), 'account', r.account);
+end $$;
+grant execute on function public.admin_pay_request(uuid, jsonb) to authenticated;
+
+/** İç işlev: ödeme alındı. Bekleyen isteği ödendi yapar ve paketi tanımlar (aynı istek ikinci kez işlenmez). */
+create or replace function public.pay_confirm(pref text, provider_ref text default null)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare r public.corp_payments;
+begin
+  select * into r from public.corp_payments where ref = pref for update;
+  if r.id is null or r.status <> 'pending' then return false; end if;
+  update public.corp_payments set status = 'paid', paid_at = now(), provider_ref = coalesce(pay_confirm.provider_ref, corp_payments.provider_ref) where id = r.id;
+  perform public.grant_plan(r.user_id, r.plan, r.until, 'Ödeme ' || r.ref || ' (' || r.method || ')', r.units, r.sector);
+  return true;
+end $$;
+revoke execute on function public.pay_confirm(text, text) from public, anon, authenticated;
+
+/** Yönetici: ödeme alındı (havale) ya da iptal. */
+create or replace function public.admin_pay_set(pid uuid, st text)
+returns void language plpgsql security definer set search_path = public as $$
+declare r public.corp_payments;
+begin
+  if not public.is_admin() then raise exception 'Yönetici yetkisi gerekli' using errcode = '42501'; end if;
+  select * into r from public.corp_payments where id = pid;
+  if r.id is null then raise exception 'Ödeme bulunamadı' using errcode = 'P0002'; end if;
+  if r.status <> 'pending' then raise exception 'Bu ödeme zaten sonuçlandı' using errcode = '22023'; end if;
+  if st = 'paid' then perform public.pay_confirm(r.ref);
+  elsif st = 'cancelled' then update public.corp_payments set status = 'cancelled' where id = pid;
+  else raise exception 'Geçersiz durum' using errcode = '22023'; end if;
+  perform public.audit('pay.' || st, r.user_id::text, jsonb_build_object('ref', r.ref));
+end $$;
+grant execute on function public.admin_pay_set(uuid, text) to authenticated;
+
+/** İç işlev ("pos" fonksiyonu): sağlayıcıdan alınan ödeme bağlantısını isteğe yazar. */
+create or replace function public.pay_set_link(pid uuid, prov text, url text, pref text default null)
+returns void language sql security definer set search_path = public as $$
+  update public.corp_payments set provider = prov, pay_url = url, provider_ref = coalesce(pref, provider_ref) where id = pid and method = 'pos' and status = 'pending'
+$$;
+revoke execute on function public.pay_set_link(uuid, text, text, text) from public, anon, authenticated;
+
+/** 7 gün içinde ödenmeyen istek için yöneticilere bir kez hatırlatma. */
+create or replace function public.pay_reminders()
+returns int language plpgsql security definer set search_path = public as $$
+declare before int;
+begin
+  select count(*) into before from public.notifications;
+  insert into public.notifications (user_id, title, body, url, tag)
+  select a.user_id, 'Ödeme bekleniyor: ' || c.ref,
+         coalesce(nullif(p.name, ''), 'Müşteri') || ' · ' || public.fmt_tl(c.amount) || ' · ' || case c.method when 'havale' then 'Havale/EFT' else 'Sanal POS' end
+           || ' · 7 gündür ödenmedi.', '/admin', 'corp-pay-' || c.id
+  from public.corp_payments c join public.profiles p on p.id = c.user_id cross join public.admins a
+  where c.status = 'pending' and c.created_at < now() - interval '7 days'
+    and not exists (select 1 from public.notifications n where n.user_id = a.user_id and n.tag = 'corp-pay-' || c.id)
+  on conflict do nothing;
+  return (select count(*) from public.notifications) - before;
+end $$;
+revoke execute on function public.pay_reminders() from public, anon, authenticated;
+
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'anahtar-pay-reminders';
+    perform cron.schedule('anahtar-pay-reminders', '30 6 * * *', 'select public.pay_reminders()');
+  end if;
+end $$;
+
+-- ===== migration: 20261124195056_malik_aidat_ozet.sql =====
+-- Maliklere aylık aidat özeti e-postası.
+-- Her ayın 1'inde (07:00 UTC = 10:00 İstanbul), uygulamaya bağlı ve sitelerde en az 2 dairesi olan maliklere tek e-posta:
+-- daire daire geçen ayın aidat durumu (ödendi / kısmi / ödenmedi / tahakkuk yok), kim ödüyor ve dairenin toplam ödenmemiş borcu.
+-- Malik Ayarlar → Bildirimler → "Aylık aidat özeti" ile kapatır (profiles.settings.malikOzet, varsayılan açık).
+-- E-posta mail_outbox ('aidat_ozet') üzerinden mail-send fonksiyonuyla gider; aynı ay için ikinci kez kuyruğa girmez.
+-- Yeni işlev ve zamanlanmış iş; eski istemciyle uyumlu, yeniden çalıştırılabilir.
+
+alter table public.mail_outbox drop constraint if exists mail_outbox_kind_check;
+alter table public.mail_outbox add constraint mail_outbox_kind_check
+  check (kind in ('account_deleted', 'plan_choice', 'org_master_invite', 'investor_report', 'admin_message', 'havale_bilgi', 'aidat_ozet'));
+
+create or replace function public.site_malik_summary(today date default (now() at time zone 'Europe/Istanbul')::date)
+returns int language plpgsql security definer set search_path = public as $$
+declare m text := to_char(today - interval '1 month', 'YYYY-MM'); n int;
+begin
+  with mine as (
+    select r.user_id, r.unit_id, u.org_id, o.name as org, public.unit_label(u.id) as lbl, public.site_payer(u.id) as payer
+    from public.site_residents r join public.site_units u on u.id = r.unit_id
+    join public.organizations o on o.id = u.org_id and o.status = 'active' and o.sector = 'site'
+    where r.role = 'malik' and r.user_id is not null
+  ), many as (
+    select user_id from mine group by user_id having count(distinct unit_id) >= 2
+  ), rows as (
+    select x.user_id, jsonb_build_object('org', x.org, 'unit', x.lbl, 'payer', x.payer,
+             'status', coalesce((select case when bool_and(c.status = 'paid') then 'paid' when bool_or(c.status in ('paid','partial')) then 'partial' else 'open' end
+                                 from public.site_charges c where c.unit_id = x.unit_id and c.month = m), 'none'),
+             'due', coalesce((select sum(c.amount - case when c.status = 'partial' then c.paid_amount else 0 end)
+                              from public.site_charges c where c.unit_id = x.unit_id and c.status in ('open','partial','rejected')), 0)) as j,
+           x.org, x.lbl
+    from mine x join many y on y.user_id = x.user_id
+  )
+  insert into public.mail_outbox (kind, to_email, lang, data, dedupe)
+  select 'aidat_ozet', au.email, coalesce(nullif(p.settings ->> 'lang', ''), 'tr'),
+         jsonb_build_object('name', p.name, 'month', m, 'units', jsonb_agg(r.j order by r.org, r.lbl)),
+         'aidat-ozet-' || r.user_id || '-' || m
+  from rows r join public.profiles p on p.id = r.user_id join auth.users au on au.id = r.user_id
+  where coalesce((p.settings ->> 'malikOzet')::boolean, true) and au.email is not null
+  group by r.user_id, au.email, p.name, p.settings
+  on conflict do nothing;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke execute on function public.site_malik_summary(date) from public, anon, authenticated;
+
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'anahtar-site-malik-ozet';
+    perform cron.schedule('anahtar-site-malik-ozet', '0 7 1 * *', 'select public.site_malik_summary()');
+  end if;
+end $$;
+
+-- ===== migration: 20261124221647_kurumsal_adet.sql =====
+-- Kurumsal paketin mülk adedi sınır olarak uygulanır.
+-- Sorun: yönetici panelinden "Paket ver → Kurumsal · N mülk" (ücretsiz, Havale/EFT ya da Sanal POS ile) tanımlanan pakette adet
+-- subscriptions.units'e yazılıyor ama erişim durumu (access_state) bunu okumuyordu: kurumsal paketin varsayılan sınırı olmadığı için
+-- hesap sınırsız mülk ekleyebiliyordu. Artık adet sınırdır; mülk ekleme tetikleyicisi (guard_unit_limit) bunu uygular.
+-- Sınırın üstünde zaten mülkü olan hesapta kayıt silinmez; yalnız yeni ekleme durur. Kurum (organizasyon) sınırı değişmedi.
+-- Eski istemciyle uyumlu, yeniden çalıştırılabilir.
+
+create or replace function public.access_state(uid uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  p public.profiles;
+  s public.subscriptions;
+  o public.organizations;
+  subscribed boolean;
+  trial_end timestamptz;
+  plan text;
+  cf timestamptz := public.card_trial_from();
+  card boolean;
+  started timestamptz;
+begin
+  select * into p from public.profiles where id = uid;
+  if p.id is null then return jsonb_build_object('access', false); end if;
+  select * into s from public.subscriptions where user_id = uid;
+  -- Deneme başlangıcı: hesap sonradan mülk sahibi olduysa o an (landlord_since), değilse hesabın açılışı.
+  started := coalesce(p.landlord_since, p.created_at);
+  o := public.master_org(uid);
+  subscribed := s.user_id is not null and s.active and (s.expires_at is null or s.expires_at > now());
+  -- Kartlı deneme: kesimden sonra açılan hesapların uygulama içi denemesi yoktur.
+  card := cf is not null and started >= cf;
+  trial_end := case when card then null else started + make_interval(days => public.trial_days() + coalesce(p.extra_trial_days, 0)) end;
+  plan := case when o.id is not null then 'kurumsal' when subscribed then public.plan_of(s.product_id)
+                when coalesce(now() < trial_end, false) then 'trial' else null end;
+  return jsonb_build_object(
+    'role', p.role,
+    'access', p.role in ('tenant','team') or subscribed or coalesce(now() < trial_end, false)
+              or exists (select 1 from public.org_members m join public.organizations x on x.id = m.org_id
+                         where m.user_id = uid and x.status = 'active' and (x.contract_until is null or x.contract_until >= current_date)),
+    'subscribed', subscribed,
+    'inTrial', not subscribed and coalesce(now() < trial_end, false),
+    'trialEnds', trial_end,
+    'trialDays', public.trial_days(),
+    'cardTrial', card,
+    'plan', plan,
+    'units', case when o.id is not null then o.units
+                  when subscribed and public.product_units(s.product_id) is not null then public.product_units(s.product_id)
+                  -- Yönetici panelinden "Kurumsal · N mülk" olarak tanımlanan paket (Paket ver / Havale / Sanal POS): adet sınırdır.
+                  when subscribed and s.product_id = 'kurumsal' and s.units is not null then s.units
+                  else public.plan_units(plan) end,
+    'org', o.id,
+    'trialPeriod', coalesce(subscribed and s.period_type in ('trial','intro'), false),
+    'expiresAt', s.expires_at,
+    'store', s.store,
+    'productId', s.product_id,
+    'willRenew', coalesce(s.will_renew, false),
+    'billingIssue', coalesce(s.billing_issue, false)
+  );
+end $$;
+
+-- ===== migration: 20261124221843_kurum_sektor_sayac.sql =====
+-- Kurum sözleşmesi sektöre göre sayılır; portföy sektörlerinde birim eklemeye sunucu sınırı.
+-- Sorun (GYO incelemesi): kurumun master'ının KİŞİSEL mülkleri (Mülk sahibi tarafı) her sektörde kurumun sözleşmesine bağlıydı;
+-- GYO, AVM, depo ve site kurumlarının portföyü ise birimlerde (site_units) duruyor ve birimlerde sunucu sınırı yoktu. Ekranda
+-- kurumsal müşteriye "Ücretsiz deneme · 500 mülk" ve mağaza satın alması çıkıyordu.
+-- Kural:
+--  * GYO, AVM, depo, site (portföy sektörleri): sözleşme adedi BİRİMLERİ sayar (site_units; yönetici dışında aşılamaz).
+--    Master'ın kişisel mülkleri kendi kişisel paketine tabidir (deneme / Başlangıç / Profesyonel); kurum üyeliği erişimi sürdürür.
+--  * Emlak ofisi, aile ofisi, diğer: sözleşme adedi master'ın mülklerini sayar (bugünkü gibi); kişisel deneme gösterilmez.
+-- master_org yalnız mülkleri kurum sözleşmesinde olan kurumları döndürür; access_state, guard_unit_limit ve admin_add_property
+-- bunun üzerinden doğru sınırı kullanır. Mevcut kayıtlar silinmez. Eski istemciyle uyumlu, yeniden çalıştırılabilir.
+
+/** Hesabın mülklerini sözleşmesine bağlayan kurum: master'ı olduğu, etkin, sözleşmesi süren ve portföyü mülklerde olan
+    (emlak ofisi, aile ofisi, diğer) kurum. GYO, AVM, depo ve site kurumlarının portföyü birimlerdedir; burada sayılmaz. */
+create or replace function public.master_org(uid uuid)
+returns public.organizations language sql stable security definer set search_path = public as $$
+  select o.* from public.organizations o join public.org_members m on m.org_id = o.id
+   where m.user_id = uid and m.is_master and o.status = 'active' and (o.contract_until is null or o.contract_until >= current_date)
+     and o.sector not in ('site','avm','depo','gyo')
+   order by o.created_at limit 1
+$$;
+
+create or replace function public.access_state(uid uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  p public.profiles;
+  s public.subscriptions;
+  o public.organizations;
+  subscribed boolean;
+  trial_end timestamptz;
+  plan text;
+  cf timestamptz := public.card_trial_from();
+  card boolean;
+  started timestamptz;
+begin
+  select * into p from public.profiles where id = uid;
+  if p.id is null then return jsonb_build_object('access', false); end if;
+  select * into s from public.subscriptions where user_id = uid;
+  -- Deneme başlangıcı: hesap sonradan mülk sahibi olduysa o an (landlord_since), değilse hesabın açılışı.
+  started := coalesce(p.landlord_since, p.created_at);
+  o := public.master_org(uid);
+  subscribed := s.user_id is not null and s.active and (s.expires_at is null or s.expires_at > now());
+  -- Kartlı deneme: kesimden sonra açılan hesapların uygulama içi denemesi yoktur.
+  card := cf is not null and started >= cf;
+  trial_end := case when card then null else started + make_interval(days => public.trial_days() + coalesce(p.extra_trial_days, 0)) end;
+  plan := case when o.id is not null then 'kurumsal' when subscribed then public.plan_of(s.product_id)
+                when coalesce(now() < trial_end, false) then 'trial' else null end;
+  return jsonb_build_object(
+    'role', p.role,
+    'access', p.role in ('tenant','team') or subscribed or coalesce(now() < trial_end, false)
+              or exists (select 1 from public.org_members m join public.organizations x on x.id = m.org_id
+                         where m.user_id = uid and x.status = 'active' and (x.contract_until is null or x.contract_until >= current_date)),
+    'subscribed', subscribed,
+    -- Portföyü kurumun sözleşmesinde olan hesapta (emlak ofisi, aile ofisi, diğer) kişisel deneme yoktur.
+    'inTrial', o.id is null and not subscribed and coalesce(now() < trial_end, false),
+    'trialEnds', case when o.id is null then trial_end end,
+    'trialDays', public.trial_days(),
+    'cardTrial', card,
+    'plan', plan,
+    'units', case when o.id is not null then o.units
+                  when subscribed and public.product_units(s.product_id) is not null then public.product_units(s.product_id)
+                  -- Yönetici panelinden "Kurumsal · N mülk" olarak tanımlanan paket (Paket ver / Havale / Sanal POS): adet sınırdır.
+                  when subscribed and s.product_id = 'kurumsal' and s.units is not null then s.units
+                  else public.plan_units(plan) end,
+    'org', o.id,
+    'orgName', o.name,
+    'orgUntil', o.contract_until,
+    'orgUsed', case when o.id is not null then (select count(*) from public.properties x where x.org_id = o.id or x.owner_id = uid) end,
+    'trialPeriod', coalesce(subscribed and s.period_type in ('trial','intro'), false),
+    'expiresAt', s.expires_at,
+    'store', s.store,
+    'productId', s.product_id,
+    'willRenew', coalesce(s.will_renew, false),
+    'billingIssue', coalesce(s.billing_issue, false)
+  );
+end $$;
+
+/** Portföy kurumlarında birim sayısı sözleşme adedini aşamaz (anahtar yöneticisi ve sunucu işleri aşabilir; ekran uyarır). */
+create or replace function public.guard_site_unit_limit()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare lim int; n int;
+begin
+  if auth.uid() is null or public.is_admin() then return new; end if;
+  select units into lim from public.organizations where id = new.org_id;
+  if lim is not null then
+    select count(*) into n from public.site_units where org_id = new.org_id;
+    if n >= lim then raise exception 'Sözleşme sınırı: en fazla % birim', lim using errcode = 'EV403'; end if;
+  end if;
+  return new;
+end $$;
+revoke execute on function public.guard_site_unit_limit() from public, anon, authenticated;
+drop trigger if exists guard_site_unit_limit on public.site_units;
+create trigger guard_site_unit_limit before insert on public.site_units for each row execute function public.guard_site_unit_limit();
+
+-- ===== migration: 20261125181424_portfoy_master_rol.sql =====
+-- Portföy kurumu (site, GYO, AVM, depo) master'ı otomatik mülk sahibi yapılmaz.
+-- Sorun: master atanınca hesap mülk sahibine çevriliyordu (org_master_landlord). Site/GYO/AVM/depo kurumlarının portföyü birimlerde
+-- olduğundan buna gerek yok; çevrilen hesapta boş bir "Mülk sahibi · Deneme" rolü çıkıyor, kişisel deneme boşuna başlıyordu.
+-- 1. Master tetikleyicisi yalnız emlak ofisi, aile ofisi ve diğer kurumlarda mülk sahibine çevirir.
+-- 2. admin_org_set_master: kiracı/ekip denetimi yalnız bu sektörlerde (portföy sektöründe her hesap master olabilir).
+-- 3. add_landlord_role: kimsenin ekibinde olmayan ekip hesabı (ör. davetle açılmış site yöneticisi) "Rol ekle → Mülk sahibi" yapabilir.
+-- 4. Mevcut hesaplar: yalnız portföy kurumunda master olan, hiç mülkü, mülk sahipliği, aboneliği olmayan ve emlak/aile/diğer kurumunda
+--    master olmayan "mülk sahibi" hesapları eski rolüne döner (sitede/evde kiracı ya da sakin kaydı varsa kiracı, yoksa ekip);
+--    deneme başlangıcı silinir (kişi sonradan mülk sahibi olursa deneme o an başlar). Kayıt silinmez.
+-- Eski istemciyle uyumlu, yeniden çalıştırılabilir.
+
+create or replace function public.org_master_trigger()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.is_master and (select sector from public.organizations where id = new.org_id) not in ('site','avm','depo','gyo') then
+    perform public.org_master_landlord(new.user_id);
+  end if;
+  return null;
+end $$;
+
+create or replace function public.admin_org_set_master(oid uuid, mail text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid;
+  c text;
+  oname text;
+begin
+  if not public.is_admin() then raise exception 'Yönetici yetkisi gerekli' using errcode = '42501'; end if;
+  select name into oname from public.organizations where id = oid;
+  if not found then raise exception 'Kurum bulunamadı' using errcode = 'P0002'; end if;
+  mail := lower(btrim(coalesce(mail, '')));
+  if mail !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'Geçerli bir e-posta adresi yaz.' using errcode = '22023'; end if;
+  select id into uid from auth.users where lower(email) = mail;
+  if uid is not null and exists (select 1 from public.profiles where id = uid) then
+    -- Master mülk sahibi hesabı olmalı (kurumun mülkleri onun hesabına eklenir). Çevrilemeyecek hesap atanmaz:
+    -- başka bir mülk sahibinin ekibindeki ekip hesabı ve bir eve kiracı olarak bağlı kiracı hesabı.
+    -- Portföy sektörlerinde (site, GYO, AVM, depo) master mülk sahibi olmak zorunda değil: denetim yalnız diğer sektörlerde.
+    if (select sector from public.organizations where id = oid) not in ('site','avm','depo','gyo')
+       and exists (select 1 from public.profiles where id = uid and role = 'team') and exists (select 1 from public.team_members where member_id = uid) then
+      raise exception 'Bu hesap başka bir mülk sahibinin ekibinde; kurum yöneticisi için mülk sahibi hesabı gerekir.' using errcode = '22023';
+    end if;
+    if (select sector from public.organizations where id = oid) not in ('site','avm','depo','gyo')
+       and exists (select 1 from public.profiles where id = uid and role = 'tenant') and exists (select 1 from public.memberships m where m.user_id = uid and m.role = 'tenant') then
+      raise exception 'Bu hesap bir eve kiracı olarak bağlı; kurum yöneticisi için mülk sahibi hesabı gerekir.' using errcode = '22023';
+    end if;
+    update public.org_members set is_master = false where org_id = oid and is_master and user_id <> uid;
+    insert into public.org_members (org_id, user_id, role_id, is_master) values (oid, uid, null, true)
+    on conflict (org_id, user_id) do update set is_master = true, role_id = null;
+    perform public.audit('org.master', oid::text, jsonb_build_object('user', uid, 'email', mail));
+    insert into public.notifications (user_id, title, body, url, tag)
+    values (uid, 'Kurum yöneticisi olarak atandın',
+            oname || ' kurumunun yöneticisi oldun. Panelinden ekibi, kişileri ve ayarları yönetebilirsin.',
+            '/uygulama', 'acct-org-' || floor(extract(epoch from clock_timestamp()))::text)
+    on conflict do nothing;
+    return jsonb_build_object('status', 'set', 'user', uid);
+  end if;
+  delete from public.org_invites where org_id = oid and master and accepted_by is null;
+  insert into public.org_invites (org_id, master, email) values (oid, true, mail) returning code into c;
+  perform public.audit('org.master_invite', oid::text, jsonb_build_object('email', mail));
+  insert into public.mail_outbox (kind, to_email, lang, data, dedupe)
+  values ('org_master_invite', mail, 'tr', jsonb_build_object('org', oname, 'code', c), c)
+  on conflict do nothing;
+  return jsonb_build_object('status', 'invited', 'code', c);
+end $$;
+
+create or replace function public.add_landlord_role()
+returns text language plpgsql security definer set search_path = public as $$
+declare p public.profiles;
+begin
+  select * into p from public.profiles where id = auth.uid();
+  if p.id is null then raise exception 'Oturum açılmamış' using errcode = '42501'; end if;
+  if public.is_banned() then raise exception 'Hesap askıya alındı' using errcode = '42501'; end if;
+  if p.role = 'landlord' then return 'landlord'; end if;
+  if p.role = 'team' and exists (select 1 from public.team_members t where t.member_id = p.id) then raise exception 'Ekip hesabı mülk sahibi hesabına dönüştürülemez' using errcode = '22023'; end if;
+  perform set_config('anahtar.system', '1', true);
+  update public.profiles set role = 'landlord', landlord_since = coalesce(landlord_since, now()) where id = p.id;
+  perform set_config('anahtar.system', '', true);
+  return 'landlord';
+end $$;
+
+do $$
+begin
+  perform set_config('anahtar.system', '1', true);
+  update public.profiles p
+     set role = case when exists (select 1 from public.memberships m where m.user_id = p.id and m.role = 'tenant')
+                       or exists (select 1 from public.site_residents r where r.user_id = p.id) then 'tenant' else 'team' end,
+         landlord_since = null
+   where p.role = 'landlord'
+     and exists (select 1 from public.org_members m join public.organizations o on o.id = m.org_id
+                 where m.user_id = p.id and m.is_master and o.sector in ('site','avm','depo','gyo'))
+     and not exists (select 1 from public.org_members m join public.organizations o on o.id = m.org_id
+                     where m.user_id = p.id and m.is_master and o.sector not in ('site','avm','depo','gyo'))
+     and not exists (select 1 from public.properties x where x.owner_id = p.id)
+     and not exists (select 1 from public.memberships m where m.user_id = p.id and m.role = 'landlord')
+     and not exists (select 1 from public.subscriptions s where s.user_id = p.id);
+  perform set_config('anahtar.system', '', true);
+end $$;
+
+-- ===== migration: 20261125182716_duzenli_gider_aninda.sql =====
+-- Düzenli gider eklendiğinde (ya da yeniden başlatıldığında) bu ayın günü geçtiyse o ayın gideri hemen yazılır.
+-- Sorun: düzenli gider yalnız her sabahki işte (site_recurring_run, 06:15 UTC) yazılıyordu; gün içinde eklenen ve ayın günü geçmiş
+-- düzenli gider ertesi sabaha kadar "Giderler"de ve kasada görünmüyordu. Aynı ay ikinci kez yazılmaz (last_month).
+-- Yeni işlev ve tetikleyici; eski istemciyle uyumlu, yeniden çalıştırılabilir.
+
+/** Tek düzenli gider için bu ayın kaydı (site_recurring_run ile aynı kural, yalnız bu satır). */
+create or replace function public.site_recurring_one(rid uuid, today date default (now() at time zone 'Europe/Istanbul')::date)
+returns int language plpgsql security definer set search_path = public as $$
+declare m text := to_char(today, 'YYYY-MM'); m0 date := date_trunc('month', today)::date; n int;
+begin
+  insert into public.site_expenses (org_id, cat, amount, spent_on, note, recurring_id)
+  select r.org_id, r.cat, r.amount, m0 + (r.day - 1), r.note, r.id
+  from public.site_recurring_expenses r join public.organizations o on o.id = r.org_id and o.status = 'active'
+  where r.id = rid and r.active and r.start_month <= m and (r.end_month is null or r.end_month >= m)
+    and extract(day from today) >= r.day and coalesce(r.last_month, '') < m
+  on conflict do nothing;
+  get diagnostics n = row_count;
+  if n > 0 then update public.site_recurring_expenses set last_month = m where id = rid; end if;
+  return n;
+end $$;
+revoke execute on function public.site_recurring_one(uuid, date) from public, anon, authenticated;
+
+create or replace function public.site_recurring_now()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.active then perform public.site_recurring_one(new.id); end if;
+  return null;
+end $$;
+revoke execute on function public.site_recurring_now() from public, anon, authenticated;
+drop trigger if exists site_recurring_now on public.site_recurring_expenses;
+create trigger site_recurring_now after insert or update of active on public.site_recurring_expenses
+  for each row execute function public.site_recurring_now();
+
+-- ===== migration: 20261125184321_davet_bilgi_dolu.sql =====
+-- Davet bağlantısıyla kayıt formu dolu gelir: davet edenin girdiği ad, e-posta ve telefon.
+-- Önceden yalnız davet kodu doluyordu (gizlilik için kişi bilgisi dönülmüyordu). Karar (25 Kasım 2026): kod kullanılmamış ve süresi
+-- dolmamışsa davetlinin bilgileri döner; kod kullanıldıktan sonra dönmez. Kod 80 bit, tek kullanımlık, süreli ve başarısız denemeler
+-- IP başına sınırlı (invite_throttle). Kalan risk: bağlantı başkasına iletilirse kod kullanılana kadar bilgiler görülebilir.
+-- invite_preview (mülk/ekip daveti) ve site_invite_info (site daveti) "invitee" alanı döner; yeni org_invite_info (kurum daveti) e-postayı.
+-- Eski istemciyle uyumlu (alan eklenir), yeniden çalıştırılabilir.
+
+create or replace function public.invite_preview(invite_code text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare r jsonb; c text := public.invite_norm(invite_code);
+begin
+  if public.invite_throttle() then return null; end if;
+  select jsonb_build_object('role', i.role, 'scope', i.scope, 'owner', o.name, 'property', p.name, 'valid', true, 'email_bound', btrim(i.email) <> '',
+                            'invitee', jsonb_build_object('name', i.name, 'email', i.email, 'phone', i.phone))
+    into r
+    from public.invites i join public.properties p on p.id = i.property_id join public.profiles o on o.id = i.created_by
+   where i.code = c and i.accepted_by is null and i.expires_at > now();
+  if r is null then perform public.invite_fail(); end if;
+  return r;
+end $$;
+
+create or replace function public.site_invite_info(invite_code text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare res jsonb; c text := public.invite_norm(invite_code);
+begin
+  if public.invite_throttle() then return null; end if;
+  select jsonb_build_object('org', o.name, 'sector', o.sector, 'unit', public.unit_label(r.unit_id), 'role', r.role,
+                            'name', public.mask_name(r.name), 'email_bound', btrim(r.email) <> '', 'used', false,
+                            'invitee', jsonb_build_object('name', r.name, 'email', r.email, 'phone', r.phone))
+    into res
+    from public.site_residents r join public.organizations o on o.id = r.org_id
+   where r.code = c and r.user_id is null;
+  if res is null then perform public.invite_fail(); end if;
+  return res;
+end $$;
+
+/** Kurum daveti ("K" kodu): kurum adı, master daveti mi ve davet edilen e-posta (kullanılmamış ve süresi dolmamışsa). */
+create or replace function public.org_invite_info(invite_code text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare res jsonb; c text := public.invite_norm(invite_code);
+begin
+  if public.invite_throttle() then return null; end if;
+  select jsonb_build_object('org', o.name, 'sector', o.sector, 'master', i.master, 'invitee', jsonb_build_object('email', i.email))
+    into res
+    from public.org_invites i join public.organizations o on o.id = i.org_id
+   where i.code = c and i.accepted_by is null and i.expires_at > now();
+  if res is null then perform public.invite_fail(); end if;
+  return res;
+end $$;
+revoke execute on function public.org_invite_info(text) from public;
+grant execute on function public.org_invite_info(text) to anon, authenticated;
+
+-- ===== migration: 20261126231731_duyurular.sql =====
+-- Duyurular: yönetici panelinden (Müşteriler › Duyurular) kullanıcılara uygulama içi kart ya da şerit, telefon bildirimi ve e-posta.
+-- announcements: duyuru (tür, görünüm, TR/EN metin, düğme, kitle, kanallar, başlangıç/bitiş, durum). Yalnız yönetici işlevleri yazar.
+-- announcement_recipients: gönderimdeki kitle ve olaylar (bildirim kuyruğa alındı, e-posta kuyruğa alındı, gördü, kapattı, tıkladı).
+-- Gönderim gruplar halinde: announcement_dispatch dakikada bir en çok 100 bildirim (notifications → push) ve 20 e-posta
+-- (mail_outbox 'duyuru' → mail-send) kuyruğa ekler. Bildirimi kapatan (settings.push=false) kişiye telefon bildirimi,
+-- duyuru e-postasını kapatan (settings.duyuruMail=false) kişiye e-posta gitmez. Duyuru bildirimi push işlevinde ayrıca bildirim e-postası doğurmaz.
+-- 21:00–09:00 (İstanbul) arasında telefon bildirimli gönderim uyarı döner; yönetici onaylarsa (force) yine gönderilir.
+-- E-postadaki "Duyuru e-postalarını alma" bağlantısı alıcıya özel jetonla announcement_unsubscribe'ı (girişsiz) çağırır.
+-- Tablolara istemci doğrudan erişemez (RLS açık, kural yok); her şey güvenlik tanımlı işlevlerle. Eski istemciyle uyumlu, yeniden çalıştırılabilir.
+
+create table if not exists public.announcements (
+  id          bigserial primary key,
+  kind        text not null default 'info' check (kind in ('info', 'feature', 'maintenance')),
+  view        text not null default 'card' check (view in ('card', 'banner')),
+  title       text not null check (length(btrim(title)) between 2 and 120),
+  body        text not null default '' check (length(body) <= 2000),
+  title_en    text not null default '' check (length(title_en) <= 120),
+  body_en     text not null default '' check (length(body_en) <= 2000),
+  cta         text not null default '' check (length(cta) <= 40),
+  cta_en      text not null default '' check (length(cta_en) <= 40),
+  url         text not null default '' check (url = '' or url ~ '^(/uygulama|https://)'),
+  audience    jsonb not null default '{}'::jsonb,
+  ch_app      boolean not null default true,
+  ch_push     boolean not null default false,
+  ch_email    boolean not null default false,
+  starts_at   timestamptz,
+  ends_at     timestamptz,
+  status      text not null default 'draft' check (status in ('draft', 'scheduled', 'sending', 'sent', 'cancelled')),
+  recipients  int not null default 0,
+  created_by  uuid references public.profiles(id) on delete set null,
+  created_at  timestamptz not null default now(),
+  sent_at     timestamptz,
+  check (ch_app or ch_push or ch_email),
+  check (ends_at is null or starts_at is null or ends_at > starts_at)
+);
+alter table public.announcements enable row level security;
+revoke all on public.announcements from anon, authenticated;
+revoke all on sequence public.announcements_id_seq from anon, authenticated;
+
+create table if not exists public.announcement_recipients (
+  announcement_id bigint not null references public.announcements(id) on delete cascade,
+  user_id         uuid not null references public.profiles(id) on delete cascade,
+  token           uuid not null default gen_random_uuid() unique,
+  test            boolean not null default false,
+  push_at         timestamptz,
+  push_skip       boolean not null default false,
+  mail_at         timestamptz,
+  mail_skip       boolean not null default false,
+  seen_at         timestamptz,
+  dismissed_at    timestamptz,
+  clicked_at      timestamptz,
+  primary key (announcement_id, user_id)
+);
+create index if not exists announcement_recipients_user on public.announcement_recipients (user_id);
+alter table public.announcement_recipients enable row level security;
+revoke all on public.announcement_recipients from anon, authenticated;
+
+alter table public.mail_outbox drop constraint if exists mail_outbox_kind_check;
+alter table public.mail_outbox add constraint mail_outbox_kind_check
+  check (kind in ('account_deleted', 'plan_choice', 'org_master_invite', 'investor_report', 'admin_message', 'havale_bilgi', 'aidat_ozet', 'duyuru'));
+
+-- ---- Kitle ----------------------------------------------------------------------------------------------------------
+-- aud: {roles: [landlord|tenant|resident|org|team], paid: all|paid|free, sectors: [...], platform: all|ios|android|web, lang: all|tr|en}
+-- Boş liste ya da 'all' = filtre yok. Askıya alınmış hesaplar dahil edilmez.
+create or replace function public.announcement_audience(aud jsonb)
+returns setof uuid language plpgsql stable security definer set search_path = public as $$
+begin
+  return query
+  with a as (
+    select coalesce(array(select jsonb_array_elements_text(coalesce(aud -> 'roles', '[]'::jsonb))), '{}') as roles,
+           coalesce(nullif(aud ->> 'paid', ''), 'all') as paid,
+           coalesce(array(select jsonb_array_elements_text(coalesce(aud -> 'sectors', '[]'::jsonb))), '{}') as sectors,
+           coalesce(nullif(aud ->> 'platform', ''), 'all') as platform,
+           coalesce(nullif(aud ->> 'lang', ''), 'all') as lang
+  )
+  select p.id from public.profiles p cross join a
+  join auth.users u on u.id = p.id
+  where (u.banned_until is null or u.banned_until < now())
+    and (cardinality(a.roles) = 0
+      or ('landlord' = any(a.roles) and p.role = 'landlord')
+      or ('tenant' = any(a.roles) and exists (select 1 from public.memberships m where m.user_id = p.id and m.role = 'tenant'))
+      or ('resident' = any(a.roles) and exists (select 1 from public.site_residents r where r.user_id = p.id))
+      or ('org' = any(a.roles) and exists (select 1 from public.org_members o where o.user_id = p.id))
+      or ('team' = any(a.roles) and exists (select 1 from public.team_members t where t.member_id = p.id)))
+    and (a.paid = 'all'
+      or (a.paid = 'paid') = exists (select 1 from public.subscriptions s where s.user_id = p.id and s.active
+                                       and (s.expires_at is null or s.expires_at > now())))
+    and (cardinality(a.sectors) = 0
+      or exists (select 1 from public.org_members o join public.organizations g on g.id = o.org_id
+                  where o.user_id = p.id and g.sector = any(a.sectors))
+      or exists (select 1 from public.site_residents r join public.organizations g on g.id = r.org_id
+                  where r.user_id = p.id and g.sector = any(a.sectors)))
+    and (a.platform = 'all'
+      or (a.platform in ('ios', 'android') and exists (select 1 from public.device_tokens d where d.user_id = p.id and d.platform = a.platform))
+      or (a.platform = 'web' and not exists (select 1 from public.device_tokens d where d.user_id = p.id)))
+    and (a.lang = 'all' or (case when p.lang = 'en' then 'en' else 'tr' end) = a.lang);
+end $$;
+revoke execute on function public.announcement_audience(jsonb) from public, anon, authenticated;
+
+/** 21:00–09:00 (İstanbul) arası mı? */
+create or replace function public.announcement_quiet(at timestamptz default now())
+returns boolean language sql stable set search_path = public as $$
+  select extract(hour from at at time zone 'Europe/Istanbul') >= 21 or extract(hour from at at time zone 'Europe/Istanbul') < 9
+$$;
+
+-- ---- Yönetici işlevleri -----------------------------------------------------------------------------------------------
+/** Taslağı kaydeder (yeni ya da taslak/zamanlanmış güncelleme); kimliği döner. */
+create or replace function public.admin_announcement_save(p jsonb)
+returns bigint language plpgsql security definer set search_path = public as $$
+declare aid bigint := nullif(p ->> 'id', '')::bigint; st text;
+begin
+  if not public.is_admin() then raise exception 'Yönetici yetkisi gerekli' using errcode = '42501'; end if;
+  if aid is not null then
+    select status into st from public.announcements where id = aid;
+    if st is null then raise exception 'Duyuru bulunamadı' using errcode = 'P0002'; end if;
+    if st not in ('draft', 'scheduled') then raise exception 'Gönderilmiş duyuru değiştirilemez' using errcode = '22023'; end if;
+    update public.announcements set
+      kind = coalesce(p ->> 'kind', 'info'), view = coalesce(p ->> 'view', 'card'),
+      title = btrim(coalesce(p ->> 'title', '')), body = coalesce(p ->> 'body', ''),
+      title_en = btrim(coalesce(p ->> 'title_en', '')), body_en = coalesce(p ->> 'body_en', ''),
+      cta = btrim(coalesce(p ->> 'cta', '')), cta_en = btrim(coalesce(p ->> 'cta_en', '')), url = btrim(coalesce(p ->> 'url', '')),
+      audience = coalesce(p -> 'audience', '{}'::jsonb),
+      ch_app = coalesce((p ->> 'ch_app')::boolean, true), ch_push = coalesce((p ->> 'ch_push')::boolean, false),
+      ch_email = coalesce((p ->> 'ch_email')::boolean, false),
+      starts_at = nullif(p ->> 'starts_at', '')::timestamptz, ends_at = nullif(p ->> 'ends_at', '')::timestamptz,
+      status = 'draft'
+    where id = aid;
+  else
+    insert into public.announcements (kind, view, title, body, title_en, body_en, cta, cta_en, url, audience, ch_app, ch_push, ch_email, starts_at, ends_at, created_by)
+    values (coalesce(p ->> 'kind', 'info'), coalesce(p ->> 'view', 'card'), btrim(coalesce(p ->> 'title', '')), coalesce(p ->> 'body', ''),
+            btrim(coalesce(p ->> 'title_en', '')), coalesce(p ->> 'body_en', ''), btrim(coalesce(p ->> 'cta', '')), btrim(coalesce(p ->> 'cta_en', '')),
+            btrim(coalesce(p ->> 'url', '')), coalesce(p -> 'audience', '{}'::jsonb),
+            coalesce((p ->> 'ch_app')::boolean, true), coalesce((p ->> 'ch_push')::boolean, false), coalesce((p ->> 'ch_email')::boolean, false),
+            nullif(p ->> 'starts_at', '')::timestamptz, nullif(p ->> 'ends_at', '')::timestamptz, auth.uid())
+    returning id into aid;
+  end if;
+  return aid;
+end $$;
+
+/** Kitle sayısı (gönderilmeden önce formda gösterilir). */
+create or replace function public.admin_announcement_count(aud jsonb)
+returns int language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Yönetici yetkisi gerekli' using errcode = '42501'; end if;
+  return (select count(*) from public.announcement_audience(coalesce(aud, '{}'::jsonb)));
+end $$;
+
+/** Seçili kanallardan bir alıcıya: bildirim ve e-postayı kuyruğa ekler (dispatch ve test ortak). */
+create or replace function public.announcement_deliver(a public.announcements, r public.announcement_recipients, do_push boolean, do_mail boolean)
+returns void language plpgsql security definer set search_path = public as $$
+declare pr public.profiles; en boolean; mail text;
+begin
+  select * into pr from public.profiles where id = r.user_id;
+  en := pr.lang = 'en' and a.title_en <> '';
+  if do_push and a.ch_push and r.push_at is null and not r.push_skip then
+    if coalesce((pr.settings ->> 'push')::boolean, true) or r.test then
+      insert into public.notifications (user_id, title, body, url, tag)
+      values (r.user_id, case when en then a.title_en else a.title end,
+              left(case when en then coalesce(nullif(a.body_en, ''), a.body) else a.body end, 300),
+              case when a.url like '/uygulama%' then a.url else '/uygulama' end, 'duyuru-' || a.id)
+      on conflict do nothing;
+      update public.announcement_recipients set push_at = now() where announcement_id = a.id and user_id = r.user_id;
+    else
+      update public.announcement_recipients set push_skip = true where announcement_id = a.id and user_id = r.user_id;
+    end if;
+  end if;
+  if do_mail and a.ch_email and r.mail_at is null and not r.mail_skip then
+    select email into mail from auth.users where id = r.user_id;
+    if coalesce(mail, '') <> '' and (coalesce((pr.settings ->> 'duyuruMail')::boolean, true) or r.test) then
+      insert into public.mail_outbox (kind, to_email, lang, data, dedupe)
+      values ('duyuru', mail, case when en then 'en' else 'tr' end,
+              jsonb_build_object('kind', a.kind, 'name', pr.name,
+                'title', case when en then a.title_en else a.title end,
+                'body', case when en then coalesce(nullif(a.body_en, ''), a.body) else a.body end,
+                'cta', case when en then coalesce(nullif(a.cta_en, ''), a.cta) else a.cta end,
+                'url', a.url, 'token', r.token),
+              'duyuru-' || a.id || '-' || r.user_id || case when r.test then '-test-' || extract(epoch from now())::bigint else '' end)
+      on conflict do nothing;
+      update public.announcement_recipients set mail_at = now() where announcement_id = a.id and user_id = r.user_id;
+    else
+      update public.announcement_recipients set mail_skip = true where announcement_id = a.id and user_id = r.user_id;
+    end if;
+  end if;
+end $$;
+revoke execute on function public.announcement_deliver(public.announcements, public.announcement_recipients, boolean, boolean) from public, anon, authenticated;
+
+/** "Bana test gönder": yöneticinin kendisine seçili kanallardan hemen gönderir; uygulama içi kart/şerit de yalnız ona görünür. */
+create or replace function public.admin_announcement_test(aid bigint)
+returns void language plpgsql security definer set search_path = public as $$
+declare a public.announcements; r public.announcement_recipients;
+begin
+  if not public.is_admin() then raise exception 'Yönetici yetkisi gerekli' using errcode = '42501'; end if;
+  select * into a from public.announcements where id = aid;
+  if a.id is null then raise exception 'Duyuru bulunamadı' using errcode = 'P0002'; end if;
+  insert into public.announcement_recipients (announcement_id, user_id, test) values (aid, auth.uid(), true)
+  on conflict (announcement_id, user_id) do update set push_at = null, push_skip = false, mail_at = null, mail_skip = false,
+    seen_at = null, dismissed_at = null, clicked_at = null
+  returning * into r;
+  -- Aynı gün ikinci test bildirimi tekil dizinde düşmesin diye öncekini sil.
+  delete from public.notifications where user_id = auth.uid() and tag = 'duyuru-' || aid;
+  perform public.announcement_deliver(a, r, true, true);
+end $$;
+
+/** Kitleyi doldurur ve gönderimi başlatır (dispatch dakikada bir gruplar halinde ilerletir). */
+create or replace function public.announcement_start(aid bigint)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.announcement_recipients (announcement_id, user_id)
+  select aid, u from public.announcement_audience((select audience from public.announcements where id = aid)) u
+  on conflict (announcement_id, user_id) do update set test = false;
+  update public.announcements set status = 'sending', sent_at = now(),
+    recipients = (select count(*) from public.announcement_recipients where announcement_id = aid)
+  where id = aid;
+end $$;
+revoke execute on function public.announcement_start(bigint) from public, anon, authenticated;
+
+/** Gönder: başlangıç ileri tarihse zamanlar, değilse hemen başlatır. Telefon bildirimi 21:00–09:00 arasına düşüyorsa
+    force olmadan {quiet:true} döner (yönetici uyarıyı onaylarsa force ile yeniden çağırır). */
+create or replace function public.admin_announcement_send(aid bigint, force boolean default false)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare a public.announcements; at timestamptz;
+begin
+  if not public.is_admin() then raise exception 'Yönetici yetkisi gerekli' using errcode = '42501'; end if;
+  select * into a from public.announcements where id = aid for update;
+  if a.id is null then raise exception 'Duyuru bulunamadı' using errcode = 'P0002'; end if;
+  if a.status not in ('draft', 'scheduled') then raise exception 'Bu duyuru zaten gönderildi' using errcode = '22023'; end if;
+  at := greatest(coalesce(a.starts_at, now()), now());
+  if a.ends_at is not null and a.ends_at <= at then raise exception 'Bitiş tarihi geçmiş' using errcode = '22023'; end if;
+  if a.ch_push and not force and public.announcement_quiet(at) then
+    return jsonb_build_object('quiet', true);
+  end if;
+  if a.starts_at is not null and a.starts_at > now() + interval '1 minute' then
+    update public.announcements set status = 'scheduled' where id = aid;
+    perform public.audit('announce.schedule', aid::text, jsonb_build_object('at', a.starts_at));
+    return jsonb_build_object('scheduled', true);
+  end if;
+  perform public.announcement_start(aid);
+  perform public.announcement_dispatch(aid);
+  perform public.audit('announce.send', aid::text, jsonb_build_object('recipients', (select recipients from public.announcements where id = aid)));
+  return jsonb_build_object('sent', true, 'recipients', (select recipients from public.announcements where id = aid));
+end $$;
+
+/** Durdur: zamanlanmış ya da süren gönderim durur; uygulama içinde de artık görünmez. */
+create or replace function public.admin_announcement_cancel(aid bigint)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Yönetici yetkisi gerekli' using errcode = '42501'; end if;
+  update public.announcements set status = 'cancelled' where id = aid and status in ('draft', 'scheduled', 'sending', 'sent');
+  perform public.audit('announce.cancel', aid::text, '{}'::jsonb);
+end $$;
+
+/** Gönderilenler ve taslaklar: kitle, ulaşan (bildirim ya da e-posta kuyruğa alınan), gören, tıklayan. */
+create or replace function public.admin_announcements()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Yönetici yetkisi gerekli' using errcode = '42501'; end if;
+  return coalesce((select jsonb_agg(to_jsonb(a) || jsonb_build_object(
+      'reached', (select count(*) from public.announcement_recipients r where r.announcement_id = a.id and not r.test and (r.push_at is not null or r.mail_at is not null)),
+      'pushed', (select count(*) from public.announcement_recipients r where r.announcement_id = a.id and not r.test and r.push_at is not null),
+      'mailed', (select count(*) from public.announcement_recipients r where r.announcement_id = a.id and not r.test and r.mail_at is not null),
+      'seen', (select count(*) from public.announcement_recipients r where r.announcement_id = a.id and not r.test and r.seen_at is not null),
+      'clicked', (select count(*) from public.announcement_recipients r where r.announcement_id = a.id and not r.test and r.clicked_at is not null))
+    order by a.created_at desc)
+    from (select * from public.announcements order by created_at desc limit 100) a), '[]'::jsonb);
+end $$;
+
+-- ---- Gönderim (zamanlanmış iş) --------------------------------------------------------------------------------------
+/** Zamanı gelen duyuruyu başlatır; süren gönderimlerde dakikada en çok 100 bildirim ve 20 e-posta kuyruğa ekler. */
+create or replace function public.announcement_dispatch(only_id bigint default null)
+returns int language plpgsql security definer set search_path = public as $$
+declare a public.announcements; r public.announcement_recipients; n int := 0;
+begin
+  for a in select * from public.announcements where status = 'scheduled' and starts_at <= now() and (only_id is null or id = only_id) loop
+    perform public.announcement_start(a.id);
+  end loop;
+  for a in select * from public.announcements where status = 'sending' and (only_id is null or id = only_id) loop
+    if a.ends_at is not null and a.ends_at <= now() then
+      update public.announcements set status = 'sent' where id = a.id; continue;
+    end if;
+    for r in select * from public.announcement_recipients where announcement_id = a.id and a.ch_push and push_at is null and not push_skip limit 100 loop
+      perform public.announcement_deliver(a, r, true, false); n := n + 1;
+    end loop;
+    for r in select * from public.announcement_recipients where announcement_id = a.id and a.ch_email and mail_at is null and not mail_skip limit 20 loop
+      perform public.announcement_deliver(a, r, false, true); n := n + 1;
+    end loop;
+    if not exists (select 1 from public.announcement_recipients where announcement_id = a.id
+                    and ((a.ch_push and push_at is null and not push_skip) or (a.ch_email and mail_at is null and not mail_skip))) then
+      update public.announcements set status = 'sent' where id = a.id;
+    end if;
+  end loop;
+  return n;
+end $$;
+revoke execute on function public.announcement_dispatch(bigint) from public, anon, authenticated;
+
+-- ---- Kullanıcı işlevleri --------------------------------------------------------------------------------------------
+/** Bana gösterilecek uygulama içi duyurular: yayında (ya da bana test), süresi dolmamış, kapatmadığım. */
+create or replace function public.my_announcements()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'kind', a.kind, 'view', a.view, 'title', a.title, 'body', a.body,
+           'title_en', a.title_en, 'body_en', a.body_en, 'cta', a.cta, 'cta_en', a.cta_en, 'url', a.url, 'seen', r.seen_at is not null)
+         order by a.sent_at desc nulls first, a.id desc), '[]'::jsonb)
+  from public.announcement_recipients r join public.announcements a on a.id = r.announcement_id
+  where r.user_id = auth.uid() and a.ch_app and r.dismissed_at is null
+    and (a.status in ('sending', 'sent') or (r.test and a.status in ('draft', 'scheduled')))
+    and (a.ends_at is null or a.ends_at > now())
+$$;
+revoke execute on function public.my_announcements() from public, anon;
+grant execute on function public.my_announcements() to authenticated;
+
+/** Gördü / kapattı / tıkladı. */
+create or replace function public.announcement_mark(aid bigint, what text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if what not in ('seen', 'dismiss', 'click') then raise exception 'Geçersiz işlem' using errcode = '22023'; end if;
+  update public.announcement_recipients set
+    seen_at = coalesce(seen_at, now()),
+    dismissed_at = case when what = 'dismiss' then coalesce(dismissed_at, now()) else dismissed_at end,
+    clicked_at = case when what = 'click' then coalesce(clicked_at, now()) else clicked_at end
+  where announcement_id = aid and user_id = auth.uid();
+end $$;
+revoke execute on function public.announcement_mark(bigint, text) from public, anon;
+grant execute on function public.announcement_mark(bigint, text) to authenticated;
+
+/** E-postadaki "Duyuru e-postalarını alma" bağlantısı (girişsiz): jetonun sahibinin duyuru e-postalarını kapatır. */
+create or replace function public.announcement_unsubscribe(t uuid)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare uid uuid;
+begin
+  select user_id into uid from public.announcement_recipients where token = t;
+  if uid is null then return false; end if;
+  update public.profiles set settings = coalesce(settings, '{}'::jsonb) || '{"duyuruMail": false}'::jsonb where id = uid;
+  return true;
+end $$;
+revoke execute on function public.announcement_unsubscribe(uuid) from public;
+grant execute on function public.announcement_unsubscribe(uuid) to anon, authenticated;
+
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    revoke execute on function public.announcement_audience(jsonb) from service_role;
+  end if;
+end $$;
+
+revoke execute on function public.admin_announcement_save(jsonb) from public, anon;
+revoke execute on function public.admin_announcement_count(jsonb) from public, anon;
+revoke execute on function public.admin_announcement_test(bigint) from public, anon;
+revoke execute on function public.admin_announcement_send(bigint, boolean) from public, anon;
+revoke execute on function public.admin_announcement_cancel(bigint) from public, anon;
+revoke execute on function public.admin_announcements() from public, anon;
+grant execute on function public.admin_announcement_save(jsonb) to authenticated;
+grant execute on function public.admin_announcement_count(jsonb) to authenticated;
+grant execute on function public.admin_announcement_test(bigint) to authenticated;
+grant execute on function public.admin_announcement_send(bigint, boolean) to authenticated;
+grant execute on function public.admin_announcement_cancel(bigint) to authenticated;
+grant execute on function public.admin_announcements() to authenticated;
+revoke execute on function public.announcement_quiet(timestamptz) from public, anon;
+
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'anahtar-duyuru';
+    perform cron.schedule('anahtar-duyuru', '* * * * *', 'select public.announcement_dispatch()');
+  end if;
+end $$;

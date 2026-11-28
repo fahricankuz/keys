@@ -1,5 +1,5 @@
 // anahtar — gönderim kuyruğundaki e-postaların (mail_outbox) HTML'i: hesap silindi, ekibe paket seçimi, kurum yöneticisi daveti,
-// yatırımcı raporu özeti ("Mailime gönder"), yönetici panelinden yazılan ileti (admin_message).
+// yatırımcı raporu özeti ("Mailime gönder"), yönetici panelinden yazılan ileti (admin_message), Havale/EFT ödeme bilgisi (havale_bilgi), duyuru (duyuru).
 // Saf işlev (Deno ve Node'da çalışır; testler önizleme üretir). E-posta istemcileri için: tablo düzeni, satır içi stil, sistem yazı tipi.
 // Bütün e-postalar koyu başlık bandında koyu zeminli logoyla (anahtar-logo-mail-koyu.png) gelir; karanlık modda da bozulmaz.
 
@@ -12,14 +12,15 @@ const trimUrl = (u?: string) => (u || 'https://anahtar.io').replace(/\/+$/, '');
 export type OutboxRow = { kind: string; lang?: string; data?: Record<string, unknown> };
 export type Mail = { subject: string; html: string; text: string };
 
-type Layout = { lang: string; title: string; lead: string[]; rows?: [string, string][]; button?: { label: string; url: string }; note?: string; foot: string };
+type Layout = { lang: string; title: string; lead: string[]; rows?: [string, string][]; button?: { label: string; url: string }; note?: string; foot: string; badge?: string; unsub?: { label: string; url: string } };
 function layout(o: Layout): string {
   const rows = (o.rows ?? []).filter(([, v]) => String(v ?? '').trim());
   return `<!doctype html><html lang="${o.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${esc(o.title)}</title></head>
 <body style="margin:0;padding:0;background:${C.kirec}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.kirec}"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:${C.kart};border:1px solid ${C.kil};border-radius:24px;overflow:hidden">
 <tr><td bgcolor="#1D1A19" style="background:${C.baca};padding:26px 28px 28px"><img src="${LOGO}" width="168" height="31" alt="anahtar" style="display:block;border:0;outline:none;text-decoration:none">
-<div style="font:800 28px/1.15 ${FONT};color:#FFF3EA;letter-spacing:-.6px;margin-top:20px">${esc(o.title)}</div></td></tr>
+${o.badge ? `<div style="margin-top:18px"><span style="display:inline-block;background:#F2C94C;color:${C.baca};font:700 12px ${FONT};padding:4px 10px;border-radius:999px">${esc(o.badge)}</span></div>` : ''}
+<div style="font:800 28px/1.15 ${FONT};color:#FFF3EA;letter-spacing:-.6px;margin-top:${o.badge ? 10 : 20}px">${esc(o.title)}</div></td></tr>
 <tr><td style="padding:24px 28px 8px">${o.lead.map((p, i) => `<div style="font:400 16px/1.6 ${FONT};color:${i === 0 ? C.baca : C.kahve};margin-top:${i ? 8 : 0}px;white-space:pre-line">${esc(p)}</div>`).join('')}</td></tr>
 ${rows.length ? `<tr><td style="padding:8px 28px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font:400 15px/1.5 ${FONT}">${rows.map(([k, v]) =>
     `<tr><td style="padding:5px 0;color:${C.kahve};width:38%;vertical-align:top">${esc(k)}</td><td style="padding:5px 0;color:${C.baca};font-weight:600">${esc(v)}</td></tr>`).join('')}</table></td></tr>` : ''}
@@ -27,12 +28,12 @@ ${o.button ? `<tr><td style="padding:18px 28px 6px"><a href="${esc(o.button.url)
 ${o.note ? `<tr><td style="padding:14px 28px 0"><div style="font:400 14px/1.55 ${FONT};color:${C.kahve}">${esc(o.note)}</div></td></tr>` : ''}
 <tr><td style="padding:0 28px 26px"><div style="height:8px"></div></td></tr>
 </table>
-<div style="font:400 12px/1.5 ${FONT};color:${C.duman};margin-top:14px;text-align:center">${esc(o.foot)}</div>
+<div style="font:400 12px/1.5 ${FONT};color:${C.duman};margin-top:14px;text-align:center">${esc(o.foot)}${o.unsub ? ` · <a href="${esc(o.unsub.url)}" style="color:${C.duman};text-decoration:underline">${esc(o.unsub.label)}</a>` : ''}</div>
 </td></tr></table></body></html>`;
 }
 
 const plain = (o: Layout) => [...o.lead, '', ...(o.rows ?? []).filter(([, v]) => String(v ?? '').trim()).map(([k, v]) => `${k}: ${v}`),
-  o.button ? `\n${o.button.label}: ${o.button.url}` : '', o.note ? `\n${o.note}` : '', '', '— anahtar'].filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n');
+  o.button ? `\n${o.button.label}: ${o.button.url}` : '', o.note ? `\n${o.note}` : '', '', '— anahtar', o.unsub ? `${o.unsub.label}: ${o.unsub.url}` : ''].filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n');
 
 const PLAN: Record<string, string> = { tek: 'Başlangıç', bes: 'Profesyonel', kurumsal: 'Kurumsal' };
 
@@ -100,6 +101,52 @@ export function renderOutbox(row: OutboxRow, appUrl?: string, contact = 'info@an
     return { subject, html: layout(L), text: plain(L) };
   }
 
+  if (row.kind === 'aidat_ozet') {
+    // Maliklere aylık aidat özeti (site_malik_summary): daire daire geçen ayın durumu ve ödenmemiş borç.
+    const tl = (n: unknown) => new Intl.NumberFormat(en ? 'en-GB' : 'tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 0 }).format(Number(n) || 0);
+    const [y, mo] = String(d.month ?? '').split('-').map(Number);
+    const month = y && mo ? new Date(Date.UTC(y, mo - 1, 15)).toLocaleDateString(en ? 'en-GB' : 'tr-TR', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : '';
+    const ST: Record<string, [string, string]> = { paid: ['ödendi', 'paid'], partial: ['kısmen ödendi', 'partly paid'], open: ['ödenmedi', 'unpaid'], none: ['tahakkuk yok', 'no charge'] };
+    const units = Array.isArray(d.units) ? d.units : [];
+    const total = units.reduce((a: number, u: any) => a + (Number(u.due) || 0), 0);
+    const rows: [string, string][] = units.map((u: any) => [`${u.org ?? ''} · ${u.unit ?? ''}`,
+      `${(ST[u.status] ?? ST.none)[en ? 1 : 0]}${u.payer === 'kiraci' ? (en ? ' (tenant pays)' : ' (kiracı öder)') : ''}${Number(u.due) > 0 ? ' · ' + (en ? 'due ' : 'borç ') + tl(u.due) : ''}`]);
+    subject = en ? `Your monthly dues summary · ${month}` : `Aylık aidat özetin · ${month}`;
+    L = en
+      ? { lang: lg, foot, title: `Dues summary · ${month}`, lead: [first ? `Hi ${first},` : 'Hi,', `Here is the ${month} dues status of your ${units.length} flats.`],
+          rows: [...rows, ['Total unpaid', tl(total)]], button: { label: 'Open My site', url: `${app}/uygulama/sitem` },
+          note: 'You can turn this e-mail off in Settings → Notifications.' }
+      : { lang: lg, foot, title: `Aidat özeti · ${month}`, lead: [first ? `Merhaba ${first},` : 'Merhaba,', `${units.length} dairenin ${month} aidat durumu aşağıda.`],
+          rows: [...rows, ['Toplam ödenmemiş', tl(total)]], button: { label: 'Sitem’i aç', url: `${app}/uygulama/sitem` },
+          note: 'Bu e-postayı Ayarlar → Bildirimler’den kapatabilirsin.' };
+    return { subject, html: layout(L), text: plain(L) };
+  }
+  if (row.kind === 'duyuru') {
+    // Yönetici panelinden duyuru (Müşteriler › Duyurular; announcement_deliver). Altta alıcıya özel "Duyuru e-postalarını alma" bağlantısı.
+    const KIND: Record<string, [string, string]> = { info: ['Bilgilendirme', 'Update'], feature: ['Yeni özellik', 'New feature'], maintenance: ['Bakım', 'Maintenance'] };
+    const url = String(d.url ?? '');
+    const link = /^https:\/\//.test(url) ? url : `${app}${url.startsWith('/uygulama') ? url : '/uygulama'}`;
+    const cta = String(d.cta ?? '').trim();
+    subject = String(d.title ?? 'anahtar');
+    L = { lang: lg, foot, title: String(d.title ?? ''), badge: (KIND[String(d.kind)] ?? KIND.info)[en ? 1 : 0],
+          lead: [first ? (en ? `Hi ${first},` : `Merhaba ${first},`) : (en ? 'Hi,' : 'Merhaba,'), String(d.body ?? '')].filter((x) => x.trim()),
+          button: cta ? { label: cta, url: link } : undefined,
+          unsub: d.token ? { label: en ? 'Unsubscribe from announcements' : 'Duyuru e-postalarını alma', url: `${app}/duyuru-iptal?t=${encodeURIComponent(String(d.token))}` } : undefined };
+    return { subject, html: layout(L), text: plain(L) };
+  }
+  if (row.kind === 'havale_bilgi') {
+    // Kurumsal / elle paket: Havale/EFT ödeme bilgisi (yönetici panelinde "Paket ver" → Havale/EFT). Açıklama kodu ödemeyi eşleştirir.
+    const tl = (n: unknown) => new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 2 }).format(Number(n) || 0);
+    const iban = String(d.iban ?? '').replace(/(.{4})/g, '$1 ').trim();
+    const until = d.until ? new Date(String(d.until)).toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul' }) : '';
+    subject = `anahtar ödeme bilgileri · ${d.ref ?? ''}`;
+    L = { lang: 'tr', foot, title: 'Havale / EFT ile ödeme',
+          lead: [first ? `Merhaba ${first},` : 'Merhaba,', `${PLAN[String(d.plan)] || 'Paket'} paketin (${d.units ?? ''} mülk) için ödeme bilgileri aşağıda. Ödemeyi yaparken açıklamaya ödeme kodunu yazman yeterli; ödeme bize ulaşınca paketin hesabında açılır.`],
+          rows: [['Tutar', tl(d.amount)], ['Ödeme kodu (açıklamaya)', String(d.ref ?? '')], ['Banka', String(d.bank ?? '')], ['Alıcı', String(d.holder ?? '')], ['IBAN', iban],
+                 ['Paket bitişi', until]],
+          note: [String(d.note ?? '').trim(), `Sorun olursa bu e-postayı yanıtlayabilir ya da ${contact} adresine yazabilirsin.`].filter(Boolean).join(' ') };
+    return { subject, html: layout(L), text: plain(L) };
+  }
   if (row.kind === 'investor_report') {
     // Özet değerleri uygulamada biçimlenir (para birimi ve yüzde); burada yalnız gösterilir (layout kaçışlar).
     const period = /^\d{4}(-Q[1-4])?$/.test(String(d.period ?? '')) ? String(d.period) : '';

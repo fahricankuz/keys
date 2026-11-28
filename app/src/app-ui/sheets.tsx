@@ -41,6 +41,8 @@ import { residentRoleLabel, siteResidentOnly } from '../domain/site';
 import { StorePurchaseSheet } from './store-purchase';
 import { storeAvailable, storeReady, restoreStore, manageStore } from '../domain/iap';
 import { pushPermission, enableDevicePush } from '../domain/native-push';
+import { notifyKind } from '../domain/notify-kind';
+import { NotifyIcon } from './notify-icon';
 
 const NATIVE = Platform.OS === 'ios' || Platform.OS === 'android';
 import { DevicePush } from './device-push';
@@ -92,7 +94,7 @@ function InboxSheet({ close }: { close: () => void }) {
       <H2>{t('Hatırlatmalar')}</H2>
       {rem.length ? <Items data={rem as any[]} render={(r: any, last) => <LI key={r.t + r.b} last={last} onPress={() => { close(); go(r.go); }} title={r.t} sub={r.b} right={<Chip tone={r.w > 1 ? 'bad' : 'warn'} label={t('Git')} />} />} /> : <Muted>{t('Şu an hatırlatma yok.')}</Muted>}
       <H2>{t('Son olaylar')}</H2>
-      {S.inbox.length ? <Items data={S.inbox.slice().reverse()} render={(n: any, last, i) => <LI key={i} last={last} title={n.title} sub={n.body} right={<Muted>{ago(n.at)}</Muted>} />} /> : <Muted>{t('Henüz olay yok.')}</Muted>}
+      {S.inbox.length ? <Items data={S.inbox.slice().reverse()} render={(n: any, last, i) => <LI key={i} last={last} left={<NotifyIcon kind={n.kind || notifyKind({ title: n.title, url: n.go })} />} title={n.title} sub={n.body} right={<Muted>{ago(n.at)}</Muted>} />} /> : <Muted>{t('Henüz olay yok.')}</Muted>}
     </Stack>
   );
 }
@@ -338,7 +340,13 @@ export function SettingsBody({ close, page }: { close: () => void; page?: boolea
           {mySiteUnits().length ? (
             <>
               <Label>{t('Site aidatı')}</Label>
-              <Card gap={4}><OnOff label={t('Site aidatı hatırlatmaları')} k="remindAidat" /></Card>
+              <Card gap={4}>
+                <OnOff label={t('Site aidatı hatırlatmaları')} k="remindAidat" />
+                {/* Malik, aidatını kiracının ödediği dairede gecikme ve ödendi bildirimi alır (sunucu: site_malik_late, site_malik_paid). */}
+                {mySiteUnits().some((u: any) => u.role === 'malik' && u.payer_effective === 'kiraci') ? <OnOff label={t('Kiracım aidatı geciktirince')} k="malikAidat" /> : null}
+                {/* En az 2 dairesi olan malike ayın 1'inde özet e-postası (sunucu: site_malik_summary). */}
+                {mySiteUnits().filter((u: any) => u.role === 'malik').length >= 2 ? <OnOff label={t('Aylık aidat özeti (e-posta)')} k="malikOzet" /> : null}
+              </Card>
             </>
           ) : null}
           {manages.length ? (
@@ -359,6 +367,8 @@ export function SettingsBody({ close, page }: { close: () => void; page?: boolea
             <DevicePush />
             <NativePushRow />
             <OnOff label={t('E-posta')} k="email" />
+            {/* anahtar duyuruları (yönetici paneli › Duyurular); e-postadaki "Duyuru e-postalarını alma" bağlantısı da bunu kapatır. */}
+            <OnOff label={t('Duyuru e-postaları')} k="duyuruMail" />
             {hasFeature('sms')
               ? <OnOff label={smsLabel} k="sms" />
               : (
@@ -408,6 +418,10 @@ export function SettingsBody({ close, page }: { close: () => void; page?: boolea
               {link(t('Kullanım ve abonelik koşulları'), CONFIG.legal.terms)}
               {link(t('Gizlilik ve KVKK aydınlatma metni'), CONFIG.legal.privacy)}
             <LI last title={t('Hesap silme bilgisi')} onPress={() => Linking.openURL(CONFIG.legal.deletion).catch(() => {})} right={<Muted>›</Muted>} />
+          </List>
+          <H2>{t('Bizi takip et')}</H2>
+          <List>
+            {CONFIG.social.map((s, i) => <LI key={s.key} last={i === CONFIG.social.length - 1} title={s.name} onPress={() => Linking.openURL(s.url).catch(() => {})} right={<Muted>›</Muted>} />)}
           </List>
           <H2>{t('Verilerin')}</H2>
           {ui.role === 'landlord' ? <Button kind="ghost" block title={t('Ödeme ve giderleri Excel olarak indir')} onPress={() => act('exportXlsx')} /> : null}
@@ -1021,6 +1035,14 @@ function SubscriptionSheet() {
     ? { title: t('Mevcut paketin'), onPress: () => {}, disabled: true }
     : id === 'kurumsal' ? { title: t('Bize ulaşın'), onPress: () => pickTier(id, null, open) }
     : { title: t('Paketi seç'), onPress: () => pickTier(id, Math.max(1, ownedCount()), open, yearly) };
+  // Mülkleri kurum sözleşmesinde olan hesap: paket kurumdan gelir; mağazadan ayrıca paket alınmaz (çift ödeme olmasın).
+  if (a.org) return (
+    <Stack>
+      <Title>{t('Kurumsal · {org}', { org: a.orgName || '' })}</Title>
+      <Muted>{[a.units != null ? t('{n} / {m} mülk kullanıldı', { n: a.orgUsed ?? 0, m: a.units }) : t('Sınırsız mülk'), a.orgUntil ? t('Sözleşme bitişi {d}', { d: fmtFull(new Date(a.orgUntil)) }) : ''].filter(Boolean).join(' · ')}</Muted>
+      <Note>{t('Paketin kurumunun sözleşmesiyle yönetilir. Mülk adedini artırmak ya da sözleşmeyi uzatmak için anahtar ekibine yaz: info@anahtar.io')}</Note>
+    </Stack>
+  );
   return (
     <Stack gap={16}>
       <View style={{ gap: 4 }}>

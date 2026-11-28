@@ -7,7 +7,8 @@ import Animated, { FadeIn, FadeInDown, FadeOutUp } from 'react-native-reanimated
 import { t, getLang, setLang } from '../domain/i18n';
 import { demo } from './money';
 import { CONFIG } from '../domain/config';
-import { Button, Chip, Container, PressScale, Text } from '../ui/kit';
+import { Button, Chip, Container, PressScale, Text, webHref } from '../ui/kit';
+import { SvgXml } from 'react-native-svg';
 import { Wordmark } from '../ui/Wordmark';
 import { fonts, radius, shadows, useBreakpoint, useColors } from '../ui/theme';
 import { Slam } from '../ui/motion';
@@ -27,22 +28,22 @@ const site = (path: string) => CONFIG.publicUrl.replace(/\/?$/, '/') + path;
 const BALANCE: any = Platform.OS === 'web' ? { textWrap: 'balance' } : null;
 
 /** Büyük başlık yazısı. */
-export function Display({ children, size, color, style, center }: { children: ReactNode; size: number; color?: string; style?: any; center?: boolean }) {
+export function Display({ children, size, color, style, center, level }: { children: ReactNode; size: number; color?: string; style?: any; center?: boolean; level?: 1 | 2 | 3 }) {
   const c = useColors();
   return (
-    <RNText style={[{ fontFamily: fonts.siteBold, fontSize: size, lineHeight: Math.round(size * 1.08), letterSpacing: -size * (size > 40 ? 0.035 : 0.02), color: color ?? c.ink, textAlign: center ? 'center' : undefined, ...BALANCE }, style]}>
+    <RNText {...(level ? ({ role: 'heading', 'aria-level': level } as any) : null)} style={[{ fontFamily: fonts.siteBold, fontSize: size, lineHeight: Math.round(size * 1.08), letterSpacing: -size * (size > 40 ? 0.035 : 0.02), color: color ?? c.ink, textAlign: center ? 'center' : undefined, ...BALANCE }, style]}>
       {children}
     </RNText>
   );
 }
 
-export function SectionHead({ label, title, body, onDark, compact }: { label?: string; title: string; body?: string; onDark?: boolean; compact?: boolean }) {
+export function SectionHead({ label, title, body, onDark, compact, level = 2 }: { label?: string; title: string; body?: string; onDark?: boolean; compact?: boolean; level?: 1 | 2 | 3 }) {
   const c = useColors();
   const { phone } = useBreakpoint();
   return (
     <Reveal style={{ alignItems: 'center', gap: phone || compact ? 10 : 14, maxWidth: compact ? 1140 : 820, alignSelf: 'center' }}>
       {label ? <Text v="label" color={onDark ? c.lemon : c.accentText} style={{ fontSize: 13, letterSpacing: 0.4 }}>{label}</Text> : null}
-      <Display size={phone ? 26 : compact ? 44 : 64} center color={onDark ? c.heroInk : undefined}>{title}</Display>
+      <Display level={level} size={phone ? 26 : compact ? 44 : 64} center color={onDark ? c.heroInk : undefined}>{title}</Display>
       {body ? <Text v="body" color={onDark ? c.heroMuted : c.muted} style={{ fontSize: phone ? 15 : compact ? 18 : 21, lineHeight: phone ? 21 : compact ? 26 : 30, textAlign: 'center', maxWidth: compact ? 760 : 640, ...BALANCE }}>{body}</Text> : null}
     </Reveal>
   );
@@ -72,7 +73,7 @@ function Hero({ scrollTo }: { go: (p: string) => void; scrollTo: (k: string) => 
   return (
     <Container style={{ paddingTop: phone ? 28 : 44, alignItems: 'center' }}>
       <View style={{ alignItems: 'center', gap: phone ? 14 : 18 }}>
-        <View style={{ alignItems: 'center' }}>
+        <View {...({ role: 'heading', 'aria-level': 1 } as any)} style={{ alignItems: 'center' }}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: size * 0.12 }}>
             <Slam delay={80} height={Math.round(size * 1.1)}><Display size={size}>{t('Kira işinin')}</Display></Slam>
             <Reveal delay={420} y={12}>
@@ -371,7 +372,7 @@ function HowItWorks({ go, anchor }: { go: (p: string) => void; anchor: (el: any)
                 <View style={{ flex: 1, gap: 6, paddingRight: desktop ? 28 : 0, paddingBottom: desktop || last ? 0 : 16 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: desktop ? 28 : undefined }}>
                     <Icon name={icon} size={18} color={c.accentText} />
-                    <Display size={phone ? 17 : 23} style={{ flexShrink: 1 }}>{title}</Display>
+                    <Display level={3} size={phone ? 17 : 23} style={{ flexShrink: 1 }}>{title}</Display>
                   </View>
                   <Text v="body" muted style={{ fontSize: phone ? 15 : 16, lineHeight: phone ? 22 : 24 }}>{body}</Text>
                 </View>
@@ -426,7 +427,7 @@ function Pricing({ go, anchor }: { go: (p: string) => void; anchor: (el: any) =>
         <Reveal style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
           {phone ? null : <Icon name="check" size={16} color={c.okInk} />}
           <Text v="small" muted style={{ textAlign: 'center' }}>{t('Kiracılar ve ekip üyeleri (emlakçı, muhasebeci, personel) her zaman ücretsiz.')}</Text>
-          <PressScale onPress={() => go('/kayit/kiraci')} accessibilityRole="link"><Text v="small" color={c.accentText} style={{ fontFamily: fonts.bodyBold }}>{t('Kiracı olarak kayıt ol')} ›</Text></PressScale>
+          <PressScale onPress={() => go('/kayit/kiraci')} accessibilityRole="link" {...webHref('/kayit/kiraci/')} style={{ minHeight: 44, justifyContent: 'center' }}><Text v="small" color={c.accentText} style={{ fontFamily: fonts.bodyBold }}>{t('Kiracı olarak kayıt ol')} ›</Text></PressScale>
         </Reveal>
       </Container>
     </View>
@@ -482,7 +483,7 @@ function Contact({ anchor }: { anchor: (el: any) => void }) {
       <Container style={{ paddingTop: phone ? 44 : 128, paddingBottom: phone ? 44 : 128, alignItems: 'center' }}>
         <Reveal style={{ alignItems: 'center', gap: phone ? 12 : 24, maxWidth: 760 }}>
           <Text v="label" color={c.accentText} style={{ fontSize: 13, letterSpacing: 0.4 }}>{t('İletişim')}</Text>
-          <Display size={phone ? 26 : 72} center>{t('Soruların için yaz.')}</Display>
+          <Display level={2} size={phone ? 26 : 72} center>{t('Soruların için yaz.')}</Display>
           <PressScale onPress={mail} accessibilityRole="link"><Display size={phone ? 19 : 36} color={c.accent} center>{CONFIG.supportEmail}</Display></PressScale>
           <Text v="body" muted style={{ fontSize: phone ? 14.5 : 18, lineHeight: phone ? 21 : 27, textAlign: 'center', maxWidth: 520 }}>
             {t('Hesap, paket ve veri silme işlemleri için destek merkezine ya da e-postaya ulaşabilirsin.')}
@@ -506,7 +507,7 @@ function CalcBand() {
       <Reveal style={{ backgroundColor: c.lemon, borderRadius: phone ? 26 : 36, padding: phone ? 22 : 44, flexDirection: phone ? 'column' : 'row', alignItems: phone ? 'flex-start' : 'center', gap: phone ? 16 : 32, overflow: 'hidden' }}>
         <View style={{ flex: phone ? undefined : 1, gap: 8 }}>
           <Text v="label" color="#6B4A00" style={{ fontSize: 13, letterSpacing: 0.4 }}>{t('Ücretsiz araç')}</Text>
-          <Display size={phone ? 24 : 40} color="#1D1A19">{t('Bu yıl kiraya ne kadar zam yapılabilir?')}</Display>
+          <Display level={2} size={phone ? 24 : 40} color="#1D1A19">{t('Bu yıl kiraya ne kadar zam yapılabilir?')}</Display>
           <Text v="body" color="#3B2A00" style={{ fontSize: phone ? 15 : 17, lineHeight: phone ? 22 : 26, maxWidth: 560 }}>{t('TÜİK’in her ay açıkladığı 12 aylık ortalama TÜFE ile yasal zam tavanını ve yeni kira bedelini saniyeler içinde hesapla.')}</Text>
         </View>
         <View style={{ backgroundColor: '#1D1A19', borderRadius: 24, padding: phone ? 18 : 24, gap: 6, minWidth: phone ? undefined : 300, alignSelf: phone ? 'stretch' : 'auto' }}>
@@ -520,33 +521,83 @@ function CalcBand() {
   );
 }
 
+/** Dış bağlantı: web'de yeni sekmede açılan gerçek <a href>, telefonda tarayıcı/uygulama. onPress verilmez; yoksa web'de aynı sekme de gider. */
+const extLink = (url: string): any => Platform.OS === 'web'
+  ? { href: url, hrefAttrs: { target: '_blank', rel: 'noopener noreferrer' } }
+  : { onPress: () => { Linking.openURL(url).catch(() => {}); } };
+
+const SOCIAL_SVG: Record<string, (c: string) => string> = {
+  instagram: (c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1.1" fill="${c}" stroke="none"/></svg>`,
+  tiktok: (c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${c}"><path d="M16.6 3c.3 2.2 1.6 3.6 3.8 3.8v3.1c-1.4.1-2.6-.3-3.8-1v6.3c0 3.6-2.5 5.8-5.6 5.8-3.3 0-5.6-2.6-5.4-5.7.2-3 2.8-5.2 6-4.8v3.2c-.4-.1-.8-.2-1.2-.1-1.3.1-2.2 1.1-2.1 2.3.1 1.2 1.1 2.1 2.4 2 1.3 0 2.2-.9 2.2-2.3V3h3.7Z"/></svg>`,
+  facebook: (c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${c}"><path d="M13.5 21v-7.5h2.6l.4-3h-3V8.6c0-.9.3-1.5 1.5-1.5h1.6V4.4c-.3 0-1.2-.1-2.3-.1-2.3 0-3.9 1.4-3.9 4v2.2H7.8v3h2.6V21h3.1Z"/></svg>`,
+  x: (c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${c}"><path d="M17.8 3h3.1l-6.8 7.7 8 10.3h-6.2l-4.9-6.3L5.4 21H2.3l7.3-8.2L2 3h6.4l4.4 5.8L17.8 3Zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5Z"/></svg>`
+};
+
+const APPLE_PATH = 'M12.15 6.9c-.95 0-2.42-1.08-3.96-1.04-2.04.03-3.91 1.18-4.96 3.01-2.12 3.68-.55 9.1 1.52 12.09 1.01 1.45 2.21 3.09 3.79 3.04 1.52-.07 2.09-.99 3.94-.99 1.83 0 2.35.99 3.96.95 1.64-.03 2.68-1.48 3.68-2.95 1.16-1.69 1.64-3.33 1.66-3.42-.04-.01-3.18-1.22-3.22-4.86-.03-3.04 2.48-4.49 2.6-4.56-1.43-2.09-3.62-2.32-4.39-2.38-2-.16-3.68 1.09-4.61 1.09ZM15.53 3.83c.84-1.01 1.4-2.43 1.25-3.83-1.21.05-2.66.8-3.53 1.82-.78.9-1.45 2.34-1.27 3.71 1.34.1 2.72-.69 3.55-1.7Z';
+const PLAY_PATH = 'M5 3.2v17.6a1 1 0 0 0 1.5.86l14-8.8a1 1 0 0 0 0-1.72l-14-8.8A1 1 0 0 0 5 3.2Z';
+
+/** Mağaza rozeti: marka düğmesiyle aynı dil (hap, krem çerçeve, üzerine gelince Kiremit). Koyu zeminde kullanılır. */
+function StoreBadge({ kind, url }: { kind: 'ios' | 'android'; url: string }) {
+  const c = useColors();
+  const [hot, setHot] = useState(false);
+  const ios = kind === 'ios';
+  const web: any = Platform.OS === 'web' ? { transitionProperty: 'background-color, border-color, box-shadow', transitionDuration: '220ms', cursor: 'pointer' } : null;
+  return (
+    <PressScale accessibilityRole="link" accessibilityLabel={ios ? t('App Store’dan indir') : t('Google Play’den indir')} {...extLink(url)}
+      hoverScale={1.03} scaleTo={0.95} onHoverIn={() => setHot(true)} onHoverOut={() => setHot(false)}
+      style={[{ flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: radius.pill, borderWidth: 2, borderColor: hot ? c.accent : 'rgba(251,244,234,0.45)', backgroundColor: hot ? c.accent : 'transparent',
+        paddingHorizontal: 22, minHeight: 56, boxShadow: hot ? '0 6px 18px rgba(201,45,43,0.28)' : 'none', ...web }]}>
+      <SvgXml width={22} height={22} xml={`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="${c.heroInk}" d="${ios ? APPLE_PATH : PLAY_PATH}"/></svg>`} />
+      <View>
+        <Text v="small" color={hot ? c.accentInk : c.heroMuted} style={{ fontSize: 12, lineHeight: 14 }}>{t('Şuradan indir')}</Text>
+        <Text v="small" color={c.heroInk} style={{ fontFamily: fonts.bodyBold, fontSize: 16, lineHeight: 20 }}>{ios ? 'App Store' : 'Google Play'}</Text>
+      </View>
+    </PressScale>
+  );
+}
+
 export function Footer({ scrollTo }: { scrollTo: (k: string) => void }) {
   const c = useColors();
   const { phone } = useBreakpoint();
   const lang = getLang();
   const open = (u: string) => () => Linking.openURL(u).catch(() => {});
-  const cols: [string, [string, () => void][]][] = [
-    [t('Ürün'), [[t('Özellikler'), () => scrollTo('ozellikler')], [t('Nasıl çalışır'), () => scrollTo('nasil')], [t('Fiyatlar'), () => scrollTo('fiyat')], [t('Çözümler'), () => openPage('cozumler')], [t('Kurumsal'), () => openPage('kurumsal')], [t('Kira artış hesaplama'), () => openPage('kira-artis-hesaplama')], [t('Blog'), open(site('blog/'))]]],
-    [t('Destek'), [[t('Destek merkezi'), open(CONFIG.legal.support)], [t('Sıkça sorulanlar'), () => scrollTo('sss')], [CONFIG.supportEmail, open('mailto:' + CONFIG.supportEmail)]]],
-    [t('Yasal'), [[t('Kullanım Koşulları'), open(CONFIG.legal.terms)], [t('Gizlilik ve KVKK'), open(CONFIG.legal.privacy)], [t('Hesap silme'), open(CONFIG.legal.deletion)]]]
+  // href'i olan bağlantılar web'de yalnızca <a href> olarak (aynı sekmede) gider; onPress da olsaydı openURL ayrıca yeni sekme açardı.
+  const cols: [string, [string, () => void, string?][]][] = [
+    [t('Ürün'), [[t('Özellikler'), () => scrollTo('ozellikler')], [t('Nasıl çalışır'), () => scrollTo('nasil')], [t('Fiyatlar'), () => scrollTo('fiyat')], [t('Çözümler'), () => openPage('cozumler'), '/cozumler/'], [t('Kurumsal'), () => openPage('kurumsal'), '/kurumsal/'], [t('Kira artış hesaplama'), () => openPage('kira-artis-hesaplama'), '/kira-artis-hesaplama/'], [t('Blog'), open(site('blog/')), '/blog/']]],
+    [t('Destek'), [[t('Destek merkezi'), open(CONFIG.legal.support), '/destek/'], [t('Sıkça sorulanlar'), () => scrollTo('sss')], [CONFIG.supportEmail, open('mailto:' + CONFIG.supportEmail)]]],
+    [t('Yasal'), [[t('Kullanım Koşulları'), open(CONFIG.legal.terms), '/kosullar/'], [t('Gizlilik ve KVKK'), open(CONFIG.legal.privacy), '/gizlilik/'], [t('Hesap silme'), open(CONFIG.legal.deletion), '/hesap-silme/']]]
   ];
   return (
     <View style={{ backgroundColor: c.deepA }}>
       <Container style={{ paddingTop: phone ? 56 : 88, paddingBottom: 28, gap: phone ? 40 : 64 }}>
         <View style={{ flexDirection: phone ? 'column' : 'row', justifyContent: 'space-between', gap: phone ? 36 : 48 }}>
           <View style={{ gap: 14, maxWidth: 300 }}>
-            <PressScale onPress={() => scrollTo('top')} accessibilityRole="link" accessibilityLabel={t('Ana sayfa')} style={{ alignSelf: 'flex-start' }}><Wordmark size={28} color={c.heroInk} /></PressScale>
+            <PressScale onPress={() => scrollTo('top')} accessibilityRole="link" {...webHref('/')} accessibilityLabel={t('Ana sayfa')} style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}><Wordmark size={28} color={c.heroInk} /></PressScale>
             <Text v="small" color={c.heroMuted} style={{ lineHeight: 21 }}>{t('Kira işinin anahtarı.')}</Text>
+            <View style={{ flexDirection: 'row', gap: 4, marginLeft: -10 }}>
+              {CONFIG.social.map((so) => (
+                <PressScale key={so.key} accessibilityRole="link" accessibilityLabel={so.name} {...extLink(so.url)}
+                  style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                  <SvgXml width={24} height={24} xml={SOCIAL_SVG[so.key](c.heroInk)} />
+                </PressScale>
+              ))}
+            </View>
           </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: phone ? 32 : 72 }}>
+          <View style={{ gap: 36, alignItems: phone ? 'flex-start' : 'flex-end', flex: phone ? undefined : 1 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: phone ? 32 : 72, justifyContent: phone ? 'flex-start' : 'flex-end' }}>
             {cols.map(([head, links]) => (
               <View key={head} style={{ gap: 6, minWidth: 140 }}>
                 <Text v="small" color={c.heroInk} style={{ fontFamily: fonts.bodyBold, marginBottom: 6 }}>{head}</Text>
-                {links.map(([label, run]) => (
-                  <PressScale key={label} accessibilityRole="link" onPress={run} style={{ minHeight: 36, justifyContent: 'center' }}><Text v="small" color={c.heroMuted}>{label}</Text></PressScale>
+                {links.map(([label, run, href]) => (
+                  <PressScale key={label} accessibilityRole="link" {...(href ? webHref(href) : null)} onPress={href && Platform.OS === 'web' ? undefined : run} style={{ minHeight: 44, justifyContent: 'center' }}><Text v="small" color={c.heroMuted}>{label}</Text></PressScale>
                 ))}
               </View>
             ))}
+          </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+              <StoreBadge kind="ios" url={CONFIG.stores.ios} />
+              <StoreBadge kind="android" url={CONFIG.stores.android} />
+            </View>
           </View>
         </View>
         <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(250,245,240,0.14)', paddingTop: 20, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
