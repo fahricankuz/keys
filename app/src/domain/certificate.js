@@ -18,6 +18,12 @@ export async function myCertificates(pid){
   const r = await (await client()).from('rent_certificates').select('code, from_month, to_month, created_at').eq('property_id', pid).order('created_at', { ascending: false });
   return r.error ? [] : r.data || [];
 }
+/** Kira karnesi (migration kira_karnesi): kapalı dönemin kiracısına karnesi (yoksa oluşur); mülk sahibine ve başkasına null.
+    Sunucu henüz eskiyse (işlev yok) null döner, kart görünmez. */
+export async function tenancyKarne(tid){
+  const r = await (await client()).rpc('tenancy_karne', { tid });
+  return r.error ? null : r.data;
+}
 export async function verifyCertificate(code){
   const r = await (await client()).rpc('verify_rent_certificate', { cert: String(code || '').trim().toUpperCase() });
   return r.error ? null : r.data;

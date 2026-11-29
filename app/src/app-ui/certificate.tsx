@@ -1,11 +1,12 @@
-/* Kiracı: "Kira geçmişi belgesi" kartı (Belgeler) ve belgenin görünümü (/belge?kod=… sayfası da bunu kullanır). */
+/* Kiracı: "Kira geçmişi belgesi" kartı (Belgeler), eski kiracılık arşivindeki "Kira karnesi" kartı ve ikisinin görünümü
+   (/belge?kod=… sayfası da bunu kullanır). */
 import { useCallback, useEffect, useState } from 'react';
 import { Linking, Platform, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { t } from '../domain/i18n';
 import { LIVE } from '../domain/config';
 import { humanError } from '../domain/backend';
-import { certUrl, createCertificate, myCertificates } from '../domain/certificate';
+import { certUrl, createCertificate, myCertificates, tenancyKarne } from '../domain/certificate';
 import { host } from '../domain/host';
 import { tl, monthYear, fmtFull, parse, mkey, addM } from '../domain/util';
 import { Button, Text } from '../ui/kit';
@@ -14,19 +15,33 @@ import { Card, H2, Muted, Row, Seg } from './blocks';
 
 const dayOf = (v?: string) => (v ? fmtFull(parse(String(v).slice(0, 10))) : '—');
 
-/** Belgenin içeriği (doğrulama sayfasında ve önizlemede). */
+/** Karnede depozito sonucu (yalnız kayıtlı gerçekler; hesap yapılmaz). */
+export function depositLine(dep: any): string {
+  if (!dep || dep.status === 'yok') return t('Depozito alınmamış');
+  if (dep.status === 'kayit_yok') return t('{taken} alındı · iade kaydı yok', { taken: tl(dep.taken) });
+  if (dep.status === 'kesinti') return t('{taken} alındı · {refunded} iade edildi · {deducted} kesinti', { taken: tl(dep.taken), refunded: tl(dep.refunded), deducted: tl(dep.deducted) });
+  return t('{taken} alındı · tamamı iade edildi ({refunded})', { taken: tl(dep.taken), refunded: tl(dep.refunded) });
+}
+
+/** Belgenin içeriği (doğrulama sayfasında ve önizlemede). Kira karnesi (type: 'karne') ve kira geçmişi belgesi. */
 export function CertificateBody({ d }: { d: any }) {
   const c = useColors();
+  const karne = d.type === 'karne';
+  const tiles: string[][] = karne
+    ? [[t('Ödenen ay'), String(d.months)], [t('Zamanında'), d.on_time_rate == null ? '—' : '%' + d.on_time_rate],
+       [t('Ortalama gecikme'), Number(d.avg_delay) > 0 ? t('{n} gün', { n: String(d.avg_delay).replace('.', ',') }) : '—'], [t('Toplam'), tl(d.total)]]
+    : [[t('Onaylı ödeme'), String(d.months)], [t('Zamanında'), d.months ? `${d.on_time}/${d.months}` : '—'], [t('Toplam'), tl(d.total)]];
   return (
     <View style={{ gap: 14 }}>
       <View style={{ gap: 4 }}>
-        <Text v="small" muted style={{ fontFamily: fonts.bodyBold, letterSpacing: 0.6 }}>{t('KİRA ÖDEME GEÇMİŞİ BELGESİ')}</Text>
+        <Text v="small" muted style={{ fontFamily: fonts.bodyBold, letterSpacing: 0.6 }}>{karne ? t('KİRA KARNESİ') : t('KİRA ÖDEME GEÇMİŞİ BELGESİ')}</Text>
         <Text v="h2">{d.tenant}</Text>
         <Muted>{[d.property, d.addr].filter(Boolean).join(' · ')}</Muted>
-        <Muted>{t('Mülk sahibi')}: {d.landlord} · {t('Dönem')}: {monthYear(d.from)} – {monthYear(d.to)}</Muted>
+        <Muted>{t('Mülk sahibi')}: {d.landlord} · {karne ? t('Kiralama dönemi') + ': ' + dayOf(d.started_on) + ' – ' + dayOf(d.ended_on) : t('Dönem') + ': ' + monthYear(d.from) + ' – ' + monthYear(d.to)}</Muted>
       </View>
+      {karne ? <Muted>{t('Depozito')}: {depositLine(d.deposit)}</Muted> : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-        {[[t('Onaylı ödeme'), String(d.months)], [t('Zamanında'), d.months ? `${d.on_time}/${d.months}` : '—'], [t('Toplam'), tl(d.total)]].map(([a, b]) => (
+        {tiles.map(([a, b]) => (
           <View key={a} style={{ flexGrow: 1, flexBasis: 120, backgroundColor: c.tile, borderRadius: radius.md, padding: 12 }}>
             <Muted>{a}</Muted><Text v="h3">{b}</Text>
           </View>
@@ -41,12 +56,46 @@ export function CertificateBody({ d }: { d: any }) {
             <Text v="small" style={{ flex: 1.3 }}>{monthYear(r.month)}</Text>
             <Text v="small" style={{ flex: 1 }}>{tl(r.amount)}</Text>
             <Text v="small" style={{ flex: 1 }}>{dayOf(r.paid_on)}</Text>
-            <Text v="small" color={r.on_time ? c.okInk : c.ink} style={{ flex: 1 }}>{r.on_time ? t('Zamanında') : t('Geç')}</Text>
+            <Text v="small" color={r.on_time ? c.okInk : c.ink} style={{ flex: 1 }}>{r.on_time ? t('Zamanında') : karne && r.delay > 0 ? t('{n} gün geç', { n: r.delay }) : t('Geç')}</Text>
           </View>
         )) : <View style={{ padding: 12 }}><Muted>{t('Bu dönemde onaylı kira ödemesi yok.')}</Muted></View>}
       </View>
-      <Muted>{t('Belgede yalnız mülk sahibinin onayladığı kira ödemeleri yer alır. Düzenlenme: {d}.', { d: dayOf(d.issued_at) })}</Muted>
+      <Muted>{karne
+        ? t('Karne yalnız onaylı kira ödemelerinden ve kayıtlı depozito bilgisinden oluşur; mülk sahibinin yorumu yer almaz. Düzenlenme: {d}.', { d: dayOf(d.issued_at) })
+        : t('Belgede yalnız mülk sahibinin onayladığı kira ödemeleri yer alır. Düzenlenme: {d}.', { d: dayOf(d.issued_at) })}</Muted>
     </View>
+  );
+}
+
+/** Eski kiracılık arşivinde kira karnesi (yalnız dönemin kiracısı görür; mülk sahibine sunucu null döner, kart çıkmaz). */
+export function KarneCard({ tid }: { tid: string }) {
+  const c = useColors();
+  const [k, setK] = useState<any>(null);
+  useEffect(() => { let live = true; tenancyKarne(tid).then((x) => { if (live) setK(x); }).catch(() => {}); return () => { live = false; }; }, [tid]);
+  if (!k || !k.code) return null;
+  const open = () => Linking.openURL(certUrl(k.code)).catch(() => {});
+  const tiles = [[t('Ödenen ay'), String(k.months)], [t('Zamanında'), k.on_time_rate == null ? '—' : '%' + k.on_time_rate],
+    [t('Ortalama gecikme'), Number(k.avg_delay) > 0 ? t('{n} gün', { n: String(k.avg_delay).replace('.', ',') }) : '—']];
+  return (
+    <Card gap={10}>
+      <H2>{t('Kira karnesi')}</H2>
+      <Muted>{t('Kiralama dönemindeki ödemelerinin özeti. Karne sana aittir: yalnız sen görürsün, istersen bağlantısını paylaşırsın. Mülk sahibinin yorumu yer almaz.')}</Muted>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        {tiles.map(([a, b]) => (
+          <View key={a} style={{ flexGrow: 1, flexBasis: 100, backgroundColor: c.tile, borderRadius: radius.md, padding: 12 }}>
+            <Muted>{a}</Muted><Text v="h3">{b}</Text>
+          </View>
+        ))}
+      </View>
+      <Muted>{t('Depozito')}: {depositLine(k.deposit)}</Muted>
+      <Muted>{t('Doğrulama kodu')}: {k.code}</Muted>
+      <Row wrap>
+        <Button title={Platform.OS === 'web' ? t('Karneyi aç (PDF olarak kaydet)') : t('Karneyi aç')} onPress={open} />
+        <Button kind="ghost" title={t('Bağlantıyı kopyala')} onPress={async () => {
+          try { await Clipboard.setStringAsync(certUrl(k.code)); host.notify({ title: t('Kopyalandı'), body: t('Karne bağlantısı panoya alındı.'), icon: 'doc' }); } catch {}
+        }} />
+      </Row>
+    </Card>
   );
 }
 
