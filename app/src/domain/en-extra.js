@@ -2093,6 +2093,18 @@ export const EN_EXTRA = {
   "Site, AVM ve depo": "Building, mall and storage",
   "Tahakkuklar ve ödemeler": "Charges and payments",
   "Yalnız bu kiracıyı çıkar": "Remove only this tenant",
+  // Takvimden tarih seçimi
+  "Açılış günü": "Opening day",
+  "Alındığı gün": "Date received",
+  "Bitiş tarihi (boş: süresiz)": "End date (empty: no end)",
+  "İade günü": "Refund date",
+  "Mektubun bitişi": "Letter expiry",
+  "Önceki yıl": "Previous year",
+  "Sonraki takip": "Next follow-up",
+  "Sonraki yıl": "Next year",
+  "Sözleşme başı": "Contract start",
+  "Sözleşme sonu": "Contract end",
+  "Tarih seç": "Choose a date",
   // Arşivi indir
   "{n} dosya indirilemedi; listesi ZIP içinde.": "{n} files could not be downloaded; the list is inside the ZIP.",
   "anahtar arşivi": "anahtar archive",

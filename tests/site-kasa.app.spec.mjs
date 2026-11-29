@@ -52,7 +52,7 @@ test('kasa: devreden 9.500, tahsilat 1.500; kategoriyle ve faturayla gider eklen
   await expect(page.getByText('₺11.000').first()).toBeVisible();                  // kalan: 9.500 + 1.500
   await page.getByRole('button', { name: 'Asansör', exact: true }).click();
   await page.getByLabel('Tutar (₺)').fill('2500');
-  await page.getByLabel('Tarih (YYYY-AA-GG)').fill(ist);
+  await page.getByLabel('Tarih', { exact: true }).fill(ist);
   const pick = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: /Dosya seç|Fotoğraf/ }).first().click();
   await (await pick).setFiles(PNG);

@@ -2,6 +2,7 @@
    toplu ekleme, satır satır liste (birim, aidat ya da kira, malik ve kiracılar ile davet durumu), düzenleme ve kişi daveti.
    Kişi ekleme ve davet alt sayfada (site-people.tsx): e-posta kendiliğinden gider, WhatsApp hazır mesajla açılır. */
 import { useMemo, useState } from 'react';
+import { DateInput } from './datepick';
 import { TextInput, View } from 'react-native';
 import { t } from '../domain/i18n';
 import { humanError } from '../domain/backend';
@@ -80,8 +81,8 @@ function LeaseForm({ u, oid, done }: { u: any; oid: string; done: () => void }) 
         <View style={{ flexGrow: 1, flexBasis: 110 }}><Field label={t('Ödeme günü')} value={f.due_day} onChangeText={(v) => setF({ ...f, due_day: v.replace(/\D/g, '').slice(0, 2) })} keyboardType="number-pad" placeholder="5" /></View>
       </Row>
       <Row gap={10} wrap align="flex-end">
-        <View style={{ flexGrow: 1, flexBasis: 160 }}><Field label={t('Sözleşme başlangıcı (YYYY-AA-GG)')} value={f.lease_start} onChangeText={(v) => setF({ ...f, lease_start: v })} maxLength={10} /></View>
-        <View style={{ flexGrow: 1, flexBasis: 160 }}><Field label={t('Sözleşme bitişi (YYYY-AA-GG)')} value={f.lease_end} onChangeText={(v) => setF({ ...f, lease_end: v })} maxLength={10} /></View>
+        <View style={{ flexGrow: 1, flexBasis: 160 }}><DateInput label={t('Sözleşme başlangıcı')} value={f.lease_start} onChange={(v) => setF({ ...f, lease_start: v })} optional /></View>
+        <View style={{ flexGrow: 1, flexBasis: 160 }}><DateInput label={t('Sözleşme bitişi')} value={f.lease_end} onChange={(v) => setF({ ...f, lease_end: v })} optional /></View>
       </Row>
       <Text v="small" style={{ fontFamily: fonts.bodyBold }}>{t('Yıllık artış')}</Text>
       <Row gap={6} wrap>
@@ -106,14 +107,14 @@ function LeaseForm({ u, oid, done }: { u: any; oid: string; done: () => void }) 
             {(['nakit', 'teminat', 'bloke'] as const).map((k) => <Pill key={k} label={depositKindLabel(k)} on={f.deposit_kind === k} onPress={() => setF({ ...f, deposit_kind: k })} />)}
           </Row>
           <Row gap={10} wrap align="flex-end">
-            <View style={{ flexGrow: 1, flexBasis: 160 }}><Field label={t('Alındığı gün (YYYY-AA-GG)')} value={f.deposit_on} onChangeText={(v) => setF({ ...f, deposit_on: v })} maxLength={10} /></View>
+            <View style={{ flexGrow: 1, flexBasis: 160 }}><DateInput label={t('Alındığı gün')} value={f.deposit_on} onChange={(v) => setF({ ...f, deposit_on: v })} optional /></View>
             {f.deposit_kind !== 'nakit' ? <View style={{ flexGrow: 1, flexBasis: 160 }}><Field label={t('Banka')} value={f.deposit_bank} onChangeText={(v) => setF({ ...f, deposit_bank: v })} maxLength={120} /></View> : null}
-            {f.deposit_kind === 'teminat' ? <View style={{ flexGrow: 1, flexBasis: 160 }}><Field label={t('Mektubun bitişi (YYYY-AA-GG)')} value={f.deposit_until} onChangeText={(v) => setF({ ...f, deposit_until: v })} maxLength={10} /></View> : null}
+            {f.deposit_kind === 'teminat' ? <View style={{ flexGrow: 1, flexBasis: 160 }}><DateInput label={t('Mektubun bitişi')} value={f.deposit_until} onChange={(v) => setF({ ...f, deposit_until: v })} optional /></View> : null}
           </Row>
           {f.deposit_kind === 'teminat' ? <Muted>{t('Bitişe 30 ve 7 gün kala sana hatırlatma gider.')}</Muted> : null}
           <Text v="small" style={{ fontFamily: fonts.bodyBold }}>{t('İade (sözleşme bitince)')}</Text>
           <Row gap={10} wrap align="flex-end">
-            <View style={{ flexGrow: 1, flexBasis: 160 }}><Field label={t('İade günü (YYYY-AA-GG)')} value={f.deposit_returned_on} onChangeText={(v) => setF({ ...f, deposit_returned_on: v })} maxLength={10} /></View>
+            <View style={{ flexGrow: 1, flexBasis: 160 }}><DateInput label={t('İade günü')} value={f.deposit_returned_on} onChange={(v) => setF({ ...f, deposit_returned_on: v })} optional /></View>
             <View style={{ flexGrow: 1, flexBasis: 130 }}><MoneyField label={t('İade edilen tutar')} value={f.deposit_returned} onChange={num('deposit_returned')} /></View>
           </Row>
           <Field label={t('Kesinti nedeni (varsa)')} value={f.deposit_cut_reason} onChangeText={(v) => setF({ ...f, deposit_cut_reason: v })} maxLength={300} placeholder={t('ör. boya ve temizlik')} />
