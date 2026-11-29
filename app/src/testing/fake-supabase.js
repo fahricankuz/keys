@@ -1175,6 +1175,41 @@ export function createClient(url, key, opts){
         r.receipt = { path:args.path, name:args.name || 'Dekont', at:now() }; persist(db);
         return { data:null, error:null };
       }
+      // migration donemi_kapat: kiracılığı bitir, önceki dönemler ve arşiv (sadeleştirilmiş: dönem kaydı burada tutulur).
+      if (['tenancy_close','property_tenancies','my_past_tenancies','my_past_site_periods','tenancy_archive','site_period_archive'].includes(name)){
+        const T = db.tables; T.tenancies = T.tenancies || [];
+        const ok = (x) => { persist(db); return { data:x, error:null }; }, err = (m, code = '42501') => ({ data:null, error:{ message:m, code } });
+        if (name === 'tenancy_close'){
+          const p = T.properties.find(x => x.id === args.pid);
+          if (!p || p.owner_id !== me) return err('Bu işlem için yetkin yok');
+          const tenants = T.memberships.filter(m => m.property_id === p.id && m.role === 'tenant');
+          if (!tenants.length) return err('Bu mülkte açık kiracılık yok', '22023');
+          const sh = (T.property_shared || []).find(x => x.property_id === p.id) || {};
+          const id = uuid(), ended = args.ended || sh.move_out?.date || now().slice(0, 10);
+          T.tenancies.push({ id, property_id:p.id, started_on:p.start_date || ended, ended_on:ended, status:'closed', closed_at:now(), tenants:tenants.map(m => m.user_id),
+            move_out:sh.move_out || null, inspect:sh.inspect || null, deposit:p.deposit });
+          if (sh.property_id){ sh.move_out = null; sh.renewal = null; sh.inspect = { tenantOk:false, landlordOk:false, rooms:[] }; }
+          p.deposit = 0;
+          T.memberships = T.memberships.filter(m => !(m.property_id === p.id && m.role === 'tenant'));
+          T.invites = (T.invites || []).filter(i => !(i.property_id === p.id && !i.accepted_by && (i.role || 'tenant') === 'tenant'));
+          return ok(id);
+        }
+        const name_ = (uid) => (T.profiles.find(x => x.id === uid) || {}).name || 'Kiracı';
+        if (name === 'property_tenancies')
+          return ok(T.tenancies.filter(x => x.property_id === args.pid).map(x => ({ id:x.id, started_on:x.started_on, ended_on:x.ended_on, closed_at:x.closed_at, archive_deleted:false, tenants:x.tenants.map(name_) })));
+        if (name === 'my_past_tenancies')
+          return ok(T.tenancies.filter(x => x.tenants.includes(me)).map(x => ({ id:x.id, property_id:x.property_id, property:(T.properties.find(p => p.id === x.property_id) || {}).name, started_on:x.started_on, ended_on:x.ended_on })));
+        if (name === 'my_past_site_periods') return ok([]);
+        if (name === 'tenancy_archive'){
+          const x = T.tenancies.find(y => y.id === args.tid);
+          const p = x && T.properties.find(y => y.id === x.property_id);
+          if (!x || !(x.tenants.includes(me) || (p && p.owner_id === me))) return err('Arşiv bulunamadı', 'P0002');
+          return ok({ tenancy:{ id:x.id, property_id:x.property_id, property:p.name, started_on:x.started_on, ended_on:x.ended_on, deposit:x.deposit },
+            payments:T.payments.filter(y => y.property_id === x.property_id).map(y => ({ month:y.month, kind:y.kind || 'kira', status:y.status, amount:y.amount, paid_on:y.paid_on || null, receipt_path:null })),
+            messages:[], requests:[], documents:[], inspect:x.inspect, move_out:x.move_out });
+        }
+        return err('Arşiv bulunamadı', 'P0002');
+      }
       // migration kiracilik_donemi: belgeyi mülke ait yapar ya da açık döneme bağlar (yalnız mülk sahibi).
       if (name === 'document_set_general'){
         const d = (db.tables.documents || []).find(x => x.id === args.doc);

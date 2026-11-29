@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { S, ui, STEPS, CONDITIONS, docCatsFor, isCommercial, save } from '../domain/state';
 import { host } from '../domain/host';
 import { setDocGeneral } from '../domain/tenancy';
+import { finishTenancy } from './tenancy';
 import { estimate, stopajRate } from '../domain/tax';
 import {
   P, period, remaining, openReqs, otherPerson, otherLabel, rentAt, expectedAt, tenantsLabel, meTenant, senderName,
@@ -818,6 +819,8 @@ export function SecMoveOut({ p }: { p: any }) {
           : !both ? <Muted>{t('Karşı tarafın onayı bekleniyor. Bir kalem değişirse onaylar sıfırlanır.')}</Muted>
           : owner ? <Button block title={t('İadeyi yaptım')} onPress={() => open('iade', { pid: p.id })} />
           : <Muted>{t('Mülk sahibinin iadeyi yapması bekleniyor.')}</Muted>}
+        {LIVE && owner && can(p.id, 'decide') && both && (mo.refunded || sm.deposit <= 0)
+          ? <Button block title={t('Kiracılığı bitir')} onPress={() => finishTenancy(p)} /> : null}
         <Button kind="ghost" block title={t('Çıkış raporunu dışa aktar')} onPress={() => act('exportMoveOut', { pid: p.id })} />
         {!mo.refunded && owner ? <Button kind="quiet" block title={t('Çıkış sürecini iptal et')} onPress={() => act('cancelMoveOut', { pid: p.id })} /> : null}
       </Card>
