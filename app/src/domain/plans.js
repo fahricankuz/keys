@@ -96,7 +96,7 @@ export function tierPoints(id){
     t('Excel / CSV ile toplu mülk aktarma'),
     t('Net getiri, yıllık rapor ve Excel çıktısı'),
     t('Vergi tahmini ve stopaj takibi'),
-    t('SMS hatırlatmaları'),
+    t('Banka ekstresinden otomatik eşleştirme'),
     t('Aylık ve yıllık rapor e-postası')
   ];
   if (id === 'bes') return pro;

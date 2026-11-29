@@ -48,7 +48,7 @@ test('ana sayfa fiyatları: mülk başına, KDV dahil, Başlangıç ve Profesyon
   await expect(page.getByText('Teklif alın', { exact: true }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Bize ulaşın' }).first()).toBeVisible();
   // SMS yalnız Profesyonel maddelerinde (Kurumsal "Profesyonel'deki her şey" der); Başlangıç listesinde yok.
-  expect(await page.getByText('SMS hatırlatmaları', { exact: true }).count()).toBe(1);
+  expect(await page.getByText('Banka ekstresinden otomatik eşleştirme', { exact: true }).count()).toBe(1);
   // Yıllık: aylığın 10 katı ve mülk başına aylık karşılığı.
   await page.getByRole('tab', { name: /Yıllık/ }).click();
   await expect(page.getByText('₺999,99').first()).toBeVisible();
@@ -86,7 +86,7 @@ test('Başlangıç seçiliyken Profesyonel önerisi: kısa şerit mülk başı f
   await expect(page.getByText('Aylık ve yıllık konsolide raporlar')).toBeVisible();
   await expect(page.getByText('Profesyonel’e geç · mülk başı +₺100 / ay')).toBeVisible();      // 199,99 − 99,99
   for (const x of ['Tüm mülklerin tek raporda', 'Net getiri', 'Vergi tahmini', 'Ekip üyeleri']) await expect(page.getByText(x, { exact: true }).first()).toBeVisible();
-  await expect(page.getByText('SMS hatırlatmaları', { exact: true })).toHaveCount(0);          // Başlangıç listesinde ve şeritte SMS yok
+  await expect(page.getByText('Banka ekstresinden otomatik eşleştirme', { exact: true })).toHaveCount(0);          // Başlangıç listesinde ve şeritte ekstre yok
   await page.getByRole('button', { name: 'Profesyonel’i seç' }).click();
   await expect(page.getByText('₺599,97', { exact: true }).first()).toBeVisible();              // 3 × 199,99
   await expect(page.getByText('Aylık ve yıllık konsolide raporlar')).toHaveCount(0);
@@ -167,8 +167,18 @@ test('mülk sınırı: Başlangıç 1 mülk satın alındıysa ikinci mülk ekle
   await page.getByRole('button', { name: 'Giriş yap' }).click();
   await expect(page).toHaveURL(/\/uygulama/);
   await expect(page.getByText('Moda Dairesi').first()).toBeVisible();
-  // SMS ayarı kilitli (Başlangıç).
+  // SMS sunucuda açılmadıkça (app_config.sms_enabled) uygulamada hiç görünmez; açılınca Başlangıç'ta kilitli.
   await page.goto(url('/uygulama/ayarlar'));
+  await page.getByRole('button', { name: 'Bildirimler', exact: true }).click();
+  await expect(page.getByText('E-posta', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^SMS/)).toHaveCount(0);
+  await expect(page.getByText('Profesyonel’e özel')).toHaveCount(0);
+  await page.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('__fakedb'));
+    d.tables.app_config.push({ key: 'sms_enabled', value: true });
+    localStorage.setItem('__fakedb', JSON.stringify(d));
+  });
+  await page.reload();
   await page.getByRole('button', { name: 'Bildirimler', exact: true }).click();
   await expect(page.getByText('Profesyonel’e özel')).toBeVisible();
   // İkinci mülk: sınır uyarısı ve adet artırma.

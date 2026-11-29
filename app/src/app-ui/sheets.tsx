@@ -17,7 +17,7 @@ import { formatIban, validIban } from '../domain/iban';
 import TransferInfo from './TransferInfo';
 import { act, submit } from '../domain/services';
 import { access, trialDaysLeft, planLabel, unitsText, unitLimit, hasFeature, maxUnits, ownedCount, roomFor } from '../domain/billing';
-import { useBillingPaused } from '../domain/app-config';
+import { useBillingPaused, useSmsOn } from '../domain/app-config';
 import { can, isTeam, memberRole, roleLabel } from '../domain/team';
 import { TeamInviteSheet, TeamShareSheet, TeamMemberSheet } from './team';
 import { toApp } from '../domain/nav';
@@ -269,6 +269,7 @@ export function SettingsBody({ close, page }: { close: () => void; page?: boolea
   const mgr = (perm: string) => manages.some((o: any) => o.master || (o.perms || []).includes(perm));
   const siteOrg = manages.some((o: any) => o.sector === 'site');
   // SMS satırı: kişinin alabileceği hatırlatmalar.
+  const sms = useSmsOn();
   const smsLabel = rentUser && mySiteUnits().length ? t('SMS (kira, aidat, sözleşme ve sigorta hatırlatmaları)')
     : rentUser ? t('SMS (kira, sözleşme ve sigorta hatırlatmaları)')
     : mySiteUnits().length ? t('SMS (aidat hatırlatmaları)') : t('SMS');
@@ -369,7 +370,8 @@ export function SettingsBody({ close, page }: { close: () => void; page?: boolea
             <OnOff label={t('E-posta')} k="email" />
             {/* anahtar duyuruları (yönetici paneli › Duyurular); e-postadaki "Duyuru e-postalarını alma" bağlantısı da bunu kapatır. */}
             <OnOff label={t('Duyuru e-postaları')} k="duyuruMail" />
-            {hasFeature('sms')
+            {/* SMS yalnız sunucuda açıldıysa görünür (app_config.sms_enabled; Netgsm bağlanınca açılır, docs/sms.md). */}
+            {!sms ? null : hasFeature('sms')
               ? <OnOff label={smsLabel} k="sms" />
               : (
                 <PressScale onPress={() => { if (NATIVE) open('magaza-satin-al', { plan: 'bes' }); else { host.closeSheet(); host.go('/satin-al?plan=bes'); } }} accessibilityRole="link" accessibilityLabel={t('SMS hatırlatmaları Profesyonel paketinde. Profesyonel’e geç.')} scaleTo={0.99}
@@ -379,7 +381,7 @@ export function SettingsBody({ close, page }: { close: () => void; page?: boolea
                 </PressScale>
               )}
           </Card>
-          {!user?.phone ? <Muted>{t('SMS için Hesap sekmesinden telefon numaranı ekle.')}</Muted> : null}
+          {sms && !user?.phone ? <Muted>{t('SMS için Hesap sekmesinden telefon numaranı ekle.')}</Muted> : null}
           {owner && rentUser ? (
             <>
               <Label>{t('Rapor e-postası')}</Label>

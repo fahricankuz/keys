@@ -101,7 +101,8 @@ test('paket maddeleri: Profesyonel Başlangıç\'ı kapsar; SMS yalnız Profesyo
   M.i18n.setLang('tr');
   expect(M.tierPoints('tek').join('|')).not.toMatch(/SMS/);
   expect(M.tierPoints('bes')[0]).toBe('Başlangıç’taki her şey');
-  expect(M.tierPoints('bes').join('|')).toMatch(/SMS hatırlatmaları/);
+  expect(M.tierPoints('bes').join('|')).toMatch(/Banka ekstresinden otomatik eşleştirme/);
+  expect(M.tierPoints('tek').join('|')).not.toMatch(/ekstre/);
   expect(M.tierPoints('kurumsal')[0]).toBe('Site yönetimi · AVM · GYO · Depo ve lojistik · Emlak ofisi · Aile ofisi');   // ilk madde: sektörler (kartta kalın)
   expect(M.tierPoints('kurumsal')[1]).toBe('Profesyonel’deki her şey');
   expect(M.tierPoints('tek')).toHaveLength(6);
