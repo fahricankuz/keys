@@ -2148,6 +2148,18 @@ export const EN_EXTRA = {
   "TBK 342’ye göre para olarak verilen depozito, kiraya verenin onayı olmadan çekilemeyecek şekilde kiracı adına vadeli bir tasarruf hesabına yatırılır. Bu durumda faiziyle birlikte iade edilir.": "Under Code of Obligations art. 342, a cash deposit is placed in a time deposit account in the tenant's name that cannot be withdrawn without the landlord's consent. It is then refunded with interest.",
   "Hangi kesintiler yapılabilir?": "What can be deducted?",
   "Ödenmemiş kira ve aidat ile olağan kullanımı aşan hasarlar için kesinti yapılabilir. Olağan kullanımdan kaynaklanan yıpranma (eskiyen boya, normal aşınma) için kesinti yapılamaz. Kesintiler giriş tutanağıyla karşılaştırılarak belgelenmelidir.": "Unpaid rent and dues and damage beyond normal use can be deducted. Normal wear and tear (fading paint, ordinary wear) cannot. Deductions should be documented against the move-in report.",
+  // Takvimden tarih seçimi
+  "Açılış günü": "Opening day",
+  "Alındığı gün": "Date received",
+  "Bitiş tarihi (boş: süresiz)": "End date (empty: no end)",
+  "İade günü": "Refund date",
+  "Mektubun bitişi": "Letter expiry",
+  "Önceki yıl": "Previous year",
+  "Sonraki takip": "Next follow-up",
+  "Sonraki yıl": "Next year",
+  "Sözleşme başı": "Contract start",
+  "Sözleşme sonu": "Contract end",
+  "Tarih seç": "Choose a date",
   // Arşivi indir
   "{n} dosya indirilemedi; listesi ZIP içinde.": "{n} files could not be downloaded; the list is inside the ZIP.",
   "anahtar arşivi": "anahtar archive",

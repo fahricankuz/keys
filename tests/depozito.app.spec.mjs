@@ -46,7 +46,7 @@ test('yönetim teminat mektubu girer; Özet’te depozito ve süresi yaklaşan m
   await page.getByLabel('Depozito tutarı').fill('6000');
   await page.getByRole('checkbox', { name: 'Teminat mektubu' }).click();
   await page.getByLabel('Banka').fill('Garanti BBVA');
-  await page.getByLabel('Mektubun bitişi (YYYY-AA-GG)').fill(soon);
+  await page.getByLabel('Mektubun bitişi', { exact: true }).fill(soon);
   await expect(page.getByText('Bitişe 30 ve 7 gün kala sana hatırlatma gider.')).toBeVisible();
   await page.getByRole('button', { name: 'Sözleşmeyi kaydet' }).click();
   await expect.poll(async () => page.evaluate(() => JSON.parse(localStorage.getItem('__fakedb')).tables.site_units[0].deposit_kind)).toBe('teminat');

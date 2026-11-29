@@ -2,6 +2,7 @@
    Ay seçilir; o ayın toplamı TL (dövizli kayıt o günün TCMB satış kuruyla), KDV ayrımı, kategoriye göre dağılım,
    yaklaşan düzenli giderler; ekle, düzenle, sil (her işlem İşlem kaydı'na düşer). Hesap: domain/admin-finance.js. */
 import { useCallback, useEffect, useState } from 'react';
+import { DateInput } from './datepick';
 import { View } from 'react-native';
 import { t } from '../domain/i18n';
 import { humanError } from '../domain/backend';
@@ -76,8 +77,8 @@ function CostForm({ init, done, cancel }: { init: any; done: () => void; cancel:
       </Row>
       <View style={{ gap: 4 }}><Label>{t('Tekrar')}</Label><Seg value={f.recurrence} onChange={(v) => set('recurrence', v)} options={RECUR()} /></View>
       <Row gap={10} wrap align="flex-end">
-        <View style={{ flexGrow: 1, flexBasis: 160 }}><Field label={t('Başlangıç (YYYY-AA-GG)')} value={f.start_on} onChangeText={(v) => set('start_on', v)} maxLength={10} /></View>
-        {f.recurrence !== 'once' ? <View style={{ flexGrow: 1, flexBasis: 160 }}><Field label={t('Bitiş (isteğe bağlı)')} value={f.end_on || ''} onChangeText={(v) => set('end_on', v)} maxLength={10} placeholder="2027-12-31" /></View> : null}
+        <View style={{ flexGrow: 1, flexBasis: 160 }}><DateInput label={t('Başlangıç')} value={f.start_on} onChange={(v) => set('start_on', v)} /></View>
+        {f.recurrence !== 'once' ? <View style={{ flexGrow: 1, flexBasis: 160 }}><DateInput label={t('Bitiş (isteğe bağlı)')} value={f.end_on || ''} onChange={(v) => set('end_on', v)} optional /></View> : null}
       </Row>
       <Field label={t('Not (isteğe bağlı)')} value={f.note} onChangeText={(v) => set('note', v)} maxLength={1000} />
       <Row wrap>
