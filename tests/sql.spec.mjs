@@ -75,7 +75,7 @@ test('yalnızca ev sahibi rolü ev ekler; sahiplik, ortak alan ve kira kaydı ot
   await as(L);
   const due = new Date(); due.setDate(due.getDate() + 3);
   await db.query(`insert into public.properties (id, owner_id, name, addr, rent, due_day, deposit, start_date, contract_end)
-                  values ('p1', $1, 'Moda', 'Kadıköy', 30000, $2, 60000, current_date - 100, current_date + 30)`, [L, Math.min(28, due.getDate())]);
+                  values ('p1', $1, 'Moda', 'Kadıköy', 30000, $2, 60000, current_date - 400, current_date + 30)`, [L, Math.min(28, due.getDate())]);
   expect(await q(`select role from public.memberships where property_id = 'p1'`)).toEqual([{ role:'landlord' }]);
   expect((await q(`select count(*)::int c from public.property_shared where property_id = 'p1'`))[0].c).toBe(1);
   expect((await q(`select amount::int a from public.rent_history where property_id = 'p1'`))[0].a).toBe(30000);
@@ -331,7 +331,7 @@ test('deneme bitince mülk sahibi yazamaz, okur ve mesajlaşır; kiracı etkilen
 
   // Kiracı dekont yükleyebilir.
   await as(T2);
-  await db.query(`insert into public.payments (property_id, month, status, amount) values ('px', '2026-03', 'review', 10000)`);
+  await db.query(`insert into public.payments (property_id, month, status, amount) values ('px', to_char(current_date, 'YYYY-MM'), 'review', 10000)`);
 });
 
 test('abonelik gelince yazma açılır; süresi geçmiş abonelik açmaz', async () => {
