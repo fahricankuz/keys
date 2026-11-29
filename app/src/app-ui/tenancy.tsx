@@ -17,6 +17,7 @@ import { fonts, useColors } from '../ui/theme';
 import { Card, Empty, FileLink, H2, Items, KV, LI, Muted, Note, Row, Stack } from './blocks';
 import { useSheet } from './overlays';
 import { useGo } from './sections';
+import { KarneCard } from './certificate';
 
 const day = (v: any) => (v ? fmtFull(parse(String(v).slice(0, 10))) : '—');
 
@@ -157,6 +158,7 @@ function TenancyArchive({ id }: { id: string }) {
         {tn.delete_at ? <Muted>{t('Bu arşiv {d} tarihinde silinir.', { d: day(tn.delete_at) })}</Muted> : null}
         <View style={{ marginTop: 8 }}><DownloadArchive a={a} /></View>
       </Card>
+      <KarneCard tid={id} />
       <Card gap={8}>
         <H2>{t('Ödemeler')}</H2>
         {a.payments.length ? <Items data={a.payments} render={(x: any, last) => (
