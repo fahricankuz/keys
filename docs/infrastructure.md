@@ -137,6 +137,7 @@ Check live: `select jobname, schedule from cron.job order by jobname;` (14 jobs 
 | `anahtar-crm-reminders` | `30 6 * * *` | `crm_reminders()` | `crm` |
 | `anahtar-site-contracts` | `10 6 * * *` | `site_contract_reminders()` | `site_sozlesmeler` |
 | `anahtar-log-prune` | `15 0 * * *` | `prune_logs()` (90-day retention) | `uygulama_loglari` |
+| `anahtar-org-pay` | `0 6 * * *` | `org_pay_daily()`: on the 1st, monthly corporate payment requests (orgs with `auto_pay` on); daily customer reminders (3 days before due, once when overdue) | `kurumsal_odeme_kurum` |
 
 Cron and webhook calls never contain a secret: they call `public.anahtar_call(...)` / `public.anahtar_webhook(...)`, which read the Vault entry **at call time**.
 

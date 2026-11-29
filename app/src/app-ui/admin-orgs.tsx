@@ -13,6 +13,9 @@ import { fonts, radius, useColors } from '../ui/theme';
 import { Card, Empty, H2, Muted, Row, Seg, Stack } from './blocks';
 import { OrgManage, Pill } from './org';
 import { AddProperty } from './admin-property';
+import { PayResult } from './admin-pay';
+import { orgAutoPay, orgPayRequest, payPeriodNow, posLink, posStatus } from '../domain/admin-pay';
+import { tl } from '../domain/util';
 
 /** Yeni kurumun ön bilgisi: Talepler → "Kuruma çevir" ya da Hesaplar → Kurumsal paketli hesapta "Bu kişi için kurum oluştur".
     master: kurum açılınca master yönetici olarak atanacak kayıtlı hesabın e-postası. */
@@ -143,9 +146,67 @@ function InviteCode({ code, org }: { code: string; org: string }) {
   );
 }
 
+/** Kurumdan ödeme iste: tutar sözleşme bedelinden, adet birim sayısından, sektör kurumdan dolar; istek master yöneticiye gider.
+    Açıklama kodu kurumun kalıcı kodudur (her ay aynı). Sanal POS yalnız bağlıysa seçilir. */
+function OrgPayForm({ o, done }: { o: any; done: (msg?: string) => void }) {
+  const c = useColors();
+  const now = payPeriodNow();
+  const [method, setMethod] = useState('havale');
+  const [amount, setAmount] = useState<string>(o.billing?.monthly_fee != null ? String(o.billing.monthly_fee) : '');
+  const [units, setUnits] = useState<string>(String(o.units || o.unit_count || 1));
+  const [period, setPeriod] = useState(now.period);
+  const [due, setDue] = useState(now.due);
+  const [posOn, setPosOn] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [res, setRes] = useState<any>(null);
+  useEffect(() => { posStatus().then((x: any) => setPosOn(!!x?.configured)); }, []);
+  const amt = Number(String(amount).replace(',', '.')) || 0;
+  const submit = async () => {
+    setErr(null);
+    if (!/^\d{4}-\d{2}$/.test(period)) { setErr(t('Dönemi YYYY-AA biçiminde yaz.')); return; }
+    if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) { setErr(t('Son ödeme tarihini YYYY-AA-GG biçiminde yaz.')); return; }
+    setBusy(true);
+    try {
+      const r = await orgPayRequest(o.id, { method, amount: amt, units: Number(units) || null, sector: o.sector, period, due_on: due || null });
+      if (method === 'pos') { try { r.url = await posLink(r.id); } catch (e) { setErr(humanError(e)); } }
+      setRes({ ...r, ref: r.code || r.ref });
+    } catch (e) { setErr(humanError(e)); }
+    setBusy(false);
+  };
+  if (res) return <PayResult r={res} amount={amt} done={() => done(t('Ödeme isteği gönderildi.'))} />;
+  return (
+    <View style={{ gap: 8, padding: 14, borderRadius: radius.md, backgroundColor: c.surface2 }}>
+      <Text v="small" style={{ fontFamily: fonts.bodyBold }}>{t('Ödeme iste')}</Text>
+      <Muted>{t('İstek master yöneticiye gider: e-posta, bildirim ve uygulamada "Ödeme bekliyor" kartı. Açıklama kodu: {code} (her ay aynı).', { code: o.pay_code || '—' })}</Muted>
+      {posOn ? <Seg value={method} onChange={setMethod} options={[['havale', t('Havale/EFT')], ['pos', t('Sanal POS')]]} /> : null}
+      <Row gap={10} wrap align="flex-end">
+        <View style={{ flexGrow: 1, flexBasis: 140 }}><Field label={t('Tutar (₺)')} value={amount} onChangeText={(x) => setAmount(x.replace(/[^\d.,]/g, ''))} keyboardType="decimal-pad" /></View>
+        <View style={{ flexGrow: 1, flexBasis: 120 }}><Field label={t('Birim sayısı')} value={units} onChangeText={(x) => setUnits(x.replace(/\D/g, ''))} keyboardType="number-pad" /></View>
+        <View style={{ flexGrow: 1, flexBasis: 120 }}><Field label={t('Dönem (YYYY-AA)')} value={period} onChangeText={setPeriod} maxLength={7} /></View>
+        <View style={{ flexGrow: 1, flexBasis: 150 }}><Field label={t('Son ödeme (YYYY-AA-GG)')} value={due} onChangeText={setDue} maxLength={10} /></View>
+      </Row>
+      {err ? <Text v="small" color={c.badInk}>{err}</Text> : null}
+      <Row wrap>
+        <Button title={t('İsteği gönder')} loading={busy} disabled={amt <= 0 || !o.master} onPress={submit} />
+        <Button kind="quiet" title={t('Vazgeç')} onPress={() => done()} />
+      </Row>
+      {!o.master ? <Muted>{t('Önce master yönetici belirle; istek ona gider.')}</Muted> : null}
+    </View>
+  );
+}
+
+/** Kurum kartındaki son ödeme isteğinin kısa durumu (Hesaplar → Kurum kutusu da kullanır). */
+export function lastPayLine(p: any) {
+  if (!p) return t('Henüz ödeme isteği yok');
+  return p.status === 'paid'
+    ? t('Son ödeme {d} · ödendi · {sum}', { d: day(p.paid_at), sum: tl(p.amount) })
+    : t('Ödeme bekliyor · {sum} · {ref}', { sum: tl(p.amount), ref: p.ref }) + (p.receipt ? ' · ' + t('dekont yüklendi') : '');
+}
+
 function OrgCard({ o, reload }: { o: any; reload: () => void }) {
   const c = useColors();
-  const [mode, setMode] = useState<'' | 'edit' | 'master' | 'manage' | 'property'>('');
+  const [mode, setMode] = useState<'' | 'edit' | 'master' | 'manage' | 'property' | 'pay'>('');
   const [err, setErr] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState(false);
@@ -180,6 +241,7 @@ function OrgCard({ o, reload }: { o: any; reload: () => void }) {
       </Row>
       <Muted>{[t('{n} yönetici', { n: o.members }), o.units ? t('{n} birim (sözleşme)', { n: o.units }) : '', t('{n} mülk ekli', { n: o.unit_count || 0 }), o.contract_until ? t('Sözleşme bitişi {d}', { d: day(o.contract_until) }) : '',
         (o.modules || []).length + ' ' + t('modül')].filter(Boolean).join(' · ')}</Muted>
+      <Muted>{[t('Açıklama kodu {code}', { code: o.pay_code || '—' }), lastPayLine(o.last_pay)].join(' · ')}</Muted>
       {over ? (
         <View style={{ backgroundColor: c.warnBg, borderRadius: radius.md, padding: 14, gap: 8 }}>
           <Text v="small" color={c.warnInk} style={{ fontFamily: fonts.bodyBold }}>{t('Sözleşmedeki adet aşıldı: {count} mülk var, sözleşme {limit} mülk için.', { count: o.unit_count, limit: o.units })}</Text>
@@ -194,6 +256,7 @@ function OrgCard({ o, reload }: { o: any; reload: () => void }) {
         {o.master && !PORTFOLIO_SECTORS.includes(o.sector) ? <Button kind={mode === 'property' ? 'primary' : 'ghost'} title={t('Mülk ekle')} onPress={() => { setInfo(null); setMode(mode === 'property' ? '' : 'property'); }} /> : null}
         <Button kind={mode === 'manage' ? 'primary' : 'ghost'} title={t('Yöneticiler ve roller')} onPress={() => setMode(mode === 'manage' ? '' : 'manage')} />
         <Button kind={mode === 'master' ? 'primary' : 'ghost'} title={t('Master belirle')} onPress={() => setMode(mode === 'master' ? '' : 'master')} />
+        <Button kind={mode === 'pay' ? 'primary' : 'ghost'} title={t('Ödeme iste')} onPress={() => { setInfo(null); setMode(mode === 'pay' ? '' : 'pay'); }} />
         <Button kind="ghost" title={t('Düzenle')} onPress={() => setMode('edit')} />
         <Button kind="quiet" title={o.status === 'active' ? t('Askıya al') : t('Etkinleştir')} onPress={toggleStatus} />
         {o.status !== 'active' ? <Button kind="ghost" title={t('Kurumu sil')} onPress={() => setConfirmDel(true)} style={{ borderColor: c.badInk }} /> : null}
@@ -208,6 +271,12 @@ function OrgCard({ o, reload }: { o: any; reload: () => void }) {
           </Row>
         </View>
       ) : null}
+      {mode === 'pay' ? <OrgPayForm o={o} done={(m) => { setMode(''); if (m) { setInfo(m); reload(); } }} /> : null}
+      <Row gap={8} align="center" wrap>
+        <Seg value={o.auto_pay ? '1' : '0'} onChange={(v) => { setErr(null); orgAutoPay(o.id, v === '1').then(reload).catch((e) => setErr(humanError(e))); }}
+          options={[['1', t('Aylık otomatik istek açık')], ['0', t('Kapalı')]]} />
+        <Muted>{o.billing?.monthly_fee ? t('Her ayın 1’inde {sum} için istek açılır (son ödeme ayın 10’u).', { sum: tl(o.billing.monthly_fee) }) : t('Otomatik istek için kurumda aylık sözleşme bedeli girilmeli.')}</Muted>
+      </Row>
       {mode === 'master' ? <MasterForm org={o} done={reload} /> : null}
       {mode === 'property' && o.master ? <AddProperty owner={{ id: o.master.id, name: o.master.name || o.name }} count={o.unit_count || 0} limit={o.units}
         done={(m) => { setMode(''); if (m) { setInfo(m); reload(); } }} /> : null}
@@ -217,7 +286,7 @@ function OrgCard({ o, reload }: { o: any; reload: () => void }) {
 }
 
 /** Kurumlar bölümü. draft: "Talepler"deki kurumsal başvurudan "Kuruma çevir" ile gelen ön bilgi. */
-export function Orgs({ draft, clearDraft }: { draft?: OrgDraft | null; clearDraft?: () => void }) {
+export function Orgs({ draft, clearDraft, focus, clearFocus }: { draft?: OrgDraft | null; clearDraft?: () => void; focus?: string | null; clearFocus?: () => void }) {
   const c = useColors();
   const [list, setList] = useState<any[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -226,7 +295,8 @@ export function Orgs({ draft, clearDraft }: { draft?: OrgDraft | null; clearDraf
   const reload = async () => { try { setList(await adminOrgs()); setErr(null); } catch (e) { setErr(humanError(e)); } };
   useEffect(() => { reload(); }, []);
   useEffect(() => { if (draft) setAdding(true); }, [draft]);
-  const shown = (list || []).filter((o) => f === 'all' || o.sector === f);
+  // Hesaplar → Kurum kutusu → "Kurumda aç": yalnız o kurum gösterilir.
+  const shown = (list || []).filter((o) => (focus ? o.id === focus : f === 'all' || o.sector === f));
   // Tüm sektörler her zaman görünür (kurumu olmayan sektör de: ör. henüz emlak ofisi yoksa "Emlak ofisi 0").
   const count = (k: string) => (list || []).filter((o) => o.sector === k).length;
   return (
@@ -238,6 +308,7 @@ export function Orgs({ draft, clearDraft }: { draft?: OrgDraft | null; clearDraf
       {list || err ? null : <View style={{ alignItems: 'center', paddingVertical: 20 }}><Loader size={64} /></View>}
       {list && !list.length ? <Empty>{t('Henüz kurum yok. Kurumsal başvurudan “Kuruma çevir” ile ya da “Yeni kurum” ile açabilirsin.')}</Empty> : null}
       {list && list.length && !shown.length ? <Empty>{t('Bu sektörde henüz kurum yok.')}</Empty> : null}
+      {focus ? <Button kind="ghost" title={t('Tüm kurumları göster')} onPress={() => clearFocus && clearFocus()} style={{ alignSelf: 'flex-start' }} /> : null}
       {shown.map((o) => <OrgCard key={o.id} o={o} reload={reload} />)}
     </Stack>
   );

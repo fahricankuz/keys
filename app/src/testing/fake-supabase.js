@@ -765,7 +765,11 @@ export function createClient(url, key, opts){
         if (name === 'admin_orgs') return ok(T.organizations.slice().reverse().map(o => {
           const mm = T.org_members.find(m => m.org_id === o.id && m.is_master), inv = T.org_invites.find(i => i.org_id === o.id && i.master && !i.accepted_by);
           return Object.assign({}, o, { members:T.org_members.filter(m => m.org_id === o.id).length, unit_count:T.properties.filter(p => p.org_id === o.id).length,
-            master: mm ? { id:mm.user_id, name:pname(mm.user_id), email:pmail(mm.user_id) } : null, master_invite: inv ? inv.code : null });
+            master: mm ? { id:mm.user_id, name:pname(mm.user_id), email:pmail(mm.user_id) } : null, master_invite: inv ? inv.code : null,
+            // migration kurumsal_odeme_kurum: kalıcı açıklama kodu ve son ödeme isteği.
+            pay_code: o.pay_code || (o.pay_code = 'K' + String(o.id).replace(/[^0-9a-z]/gi, '').slice(-5).toUpperCase()), auto_pay: !!o.auto_pay,
+            last_pay: (() => { const c = (T.corp_payments || []).filter(x => x.org_id === o.id && x.status !== 'cancelled').slice(-1)[0];
+              return c ? { id:c.id, ref:c.ref, status:c.status, amount:c.amount, period:c.period, due_on:c.due_on, created_at:c.created_at, paid_at:c.paid_at, receipt:!!c.receipt } : null; })() });
         }));
         if (name === 'admin_org_save'){
           const p = A.p || {};
@@ -1067,14 +1071,15 @@ export function createClient(url, key, opts){
       if (name === 'admin_user_roles'){
         if (!isAdmin(db, me)) return { data:null, error:{ message:'Yönetici yetkisi gerekli', code:'42501' } };
         const T = db.tables, out = {};
-        const add = (uid, k, org = null) => { if (!uid) return; const o = org ? (T.organizations || []).find(x => x.id === org) : null;
-          const r = { k, org: o ? o.name : null, sector: o ? o.sector : null };
+        const add = (uid, k, org = null, m = null) => { if (!uid) return; const o = org ? (T.organizations || []).find(x => x.id === org) : null;
+          const r = { k, org: o ? o.name : null, sector: o ? o.sector : null, org_id: k === 'org' && o ? o.id : null, master: !!(m && m.is_master),
+            role: m && m.role_id ? ((T.org_roles || []).find(x => x.id === m.role_id) || {}).name || null : null };
           const l = out[uid] || (out[uid] = []); if (!l.some(x => x.k === r.k && x.org === r.org)) l.push(r); };
         (T.admins || []).forEach(a => add(a.user_id, 'admin'));
         T.profiles.forEach(p => { if (p.role === 'landlord' || T.properties.some(x => x.owner_id === p.id)) add(p.id, 'landlord'); if (p.role === 'team') add(p.id, 'team'); });
         (T.memberships || []).filter(m => m.role === 'tenant').forEach(m => add(m.user_id, 'tenant'));
         (T.site_residents || []).filter(r => r.user_id).forEach(r => add(r.user_id, r.role === 'malik' ? 'site_malik' : 'site_kiraci', r.org_id));
-        (T.org_members || []).forEach(m => add(m.user_id, 'org', m.org_id));
+        (T.org_members || []).forEach(m => add(m.user_id, 'org', m.org_id, m));
         (T.team_members || []).forEach(m => add(m.member_id, 'team'));
         return { data: out, error:null };
       }
@@ -1154,6 +1159,46 @@ export function createClient(url, key, opts){
           return ok(null);
         }
       }
+      // migration kurumsal_odeme_kurum: Kurumlar → "Ödeme iste", aylık otomatik istek, müşterinin bekleyen istekleri ve dekont.
+      if (name === 'my_corp_payments'){
+        const T = db.tables;
+        return { data: (T.corp_payments || []).filter(c => c.user_id === me && c.status === 'pending' && c.org_id).map(c => {
+          const o = (T.organizations || []).find(x => x.id === c.org_id) || {};
+          return { id:c.id, org:o.name, amount:c.amount, method:c.method, period:c.period, due_on:c.due_on, code:o.pay_code, bank:c.account?.bank, holder:c.account?.holder,
+            iban:c.account?.iban, pay_url:c.pay_url || null, receipt:!!c.receipt, receipt_name:c.receipt?.name || null, created_at:c.created_at };
+        }), error:null };
+      }
+      if (name === 'corp_pay_receipt'){
+        const r = (db.tables.corp_payments || []).find(x => x.id === args.pid && x.user_id === me && x.org_id);
+        if (!r) return { data:null, error:{ message:'Ödeme bulunamadı', code:'P0002' } };
+        if (!String(args.path || '').startsWith('odeme-' + me + '/')) return { data:null, error:{ message:'Geçersiz dosya', code:'22023' } };
+        r.receipt = { path:args.path, name:args.name || 'Dekont', at:now() }; persist(db);
+        return { data:null, error:null };
+      }
+      if (name === 'admin_org_pay_request' || name === 'admin_org_auto_pay'){
+        const err = (m, code = '42501') => ({ data:null, error:{ message:m, code } }), T = db.tables, A = args;
+        if (!isAdmin(db, me)) return err('Yönetici yetkisi gerekli');
+        const o = (T.organizations || []).find(x => x.id === A.oid);
+        if (!o) return err('Kurum bulunamadı', 'P0002');
+        if (name === 'admin_org_auto_pay'){ o.auto_pay = !!A.on_; persist(db); return { data:null, error:null }; }
+        const p = A.p || {}, mm = (T.org_members || []).find(m => m.org_id === o.id && m.is_master);
+        if (!/^\d{4}-\d{2}$/.test(p.period || '')) return err('Dönemi YYYY-AA biçiminde yaz', '22023');
+        if (!mm) return err('Kurumun master yöneticisi yok', '22023');
+        if (!(Number(p.amount) > 0)) return err('Tutarı yaz', '22023');
+        const per = p.period + '-01';
+        if (T.corp_payments.some(c => c.org_id === o.id && c.period === per && c.status !== 'cancelled')) return err('Bu dönem için zaten ödeme isteği var', '23505');
+        const acc = p.method === 'havale' ? (T.pay_accounts.find(a => a.is_default) || T.pay_accounts[0]) : null;
+        if (p.method === 'havale' && !acc) return err('Önce Ödeme ayarlarından banka hesabı ekle', '22023');
+        o.pay_code = o.pay_code || ('K' + String(o.id).replace(/[^0-9a-z]/gi, '').slice(-5).toUpperCase());
+        const u = db.users.find(x => x.id === mm.user_id) || {}, pr = T.profiles.find(x => x.id === mm.user_id) || {};
+        const r = { id:uuid(), user_id:mm.user_id, org_id:o.id, method:p.method, plan:'kurumsal', units:Number(p.units) || o.units || 1, sector:o.sector, until:null,
+          amount:Number(p.amount), ref:'ANH-' + uuid().replace(/-/g, '').slice(0, 6).toUpperCase(), status:'pending', period:per, due_on:p.due_on || null, auto:false,
+          account: acc ? { bank:acc.bank, holder:acc.holder, iban:acc.iban, note:acc.note || '' } : null, why:o.name, created_at:now(), paid_at:null };
+        T.corp_payments.push(r);
+        if (acc) T.mail_outbox.push({ kind:'havale_bilgi', to_email:u.email, data:{ amount:r.amount, ref:o.pay_code, iban:acc.iban }, dedupe:'havale-' + r.ref });
+        persist(db);
+        return { data:{ id:r.id, ref:r.ref, code:o.pay_code, email:u.email, phone:pr.phone || '', name:pr.name || '', account:r.account }, error:null };
+      }
       // schema.sql → admin_pay_request / admin_pay_set (migration kurumsal_odeme) ile aynı kurallar.
       if (name === 'admin_pay_request' || name === 'admin_pay_set'){
         const err = (m, code = '42501') => ({ data:null, error:{ message:m, code } }), ok = (x) => { persist(db); return { data:x, error:null }; }, A = args;
@@ -1185,6 +1230,10 @@ export function createClient(url, key, opts){
           db.tables.subscriptions = db.tables.subscriptions.filter(x => !(x.user_id === r.user_id && x.store === 'admin'));
           db.tables.subscriptions.push({ user_id:r.user_id, entitlement:'pro', product_id:r.plan === 'kurumsal' ? 'kurumsal' : r.plan + '_' + r.units + '_aylik', store:'admin',
             expires_at:r.until, active:true, will_renew:false, units:r.units, sector:r.sector, updated_at:now() });
+          // Kurum isteği: sözleşme bitişi ödenen dönemin sonuna uzar (daha ileriyse değişmez).
+          const o = r.org_id && r.period ? (db.tables.organizations || []).find(x => x.id === r.org_id) : null;
+          if (o){ const d = new Date(r.period + 'T12:00:00Z'); const pe = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
+            if (!o.contract_until || o.contract_until < pe) o.contract_until = pe; }
         } else r.status = 'cancelled';
         persist(db);
         return ok(null);
