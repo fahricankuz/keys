@@ -78,17 +78,19 @@ test('güvenlik: dışarıdan çağrılabilen security definer işlevler yalnız
     // announcement_unsubscribe → e-postadaki alıcıya özel jetonu bilen (yalnız duyuru e-postalarını kapatır).
     // admin_org_pay_request / admin_org_auto_pay → yalnız anahtar yöneticisi; my_corp_payments → yalnız çağırana açılmış, kuruma bağlı bekleyen istekler;
     // corp_pay_receipt → yalnız isteğin sahibi, yalnız kendi "odeme-<kişi>/" klasöründeki dosya. admin_corp_bank_apply → yalnız anahtar yöneticisi (ekstreden kurum ödemesi; aynı hareket bir kez).
+    // Kiracılık dönemi: tenancy_since / my_tenancy / tenancy_*_ok / in_tenancy / tenancy_staff → yalnız çağıranın kendi dönemini sorar (politikalar çağırır);
+    // document_set_general → mülkte karar yetkisi (belgeyi mülke ait yapar ya da açık döneme bağlar).
     // add_landlord_role → yalnız çağıranın kendi hesabı (kiracı → mülk sahibi, deneme bir kez); signup_code_ok → kodu bilen (yalnız geçerli/geçersiz döner).
     'accept_invite', 'accept_org_invite', 'accept_site_invite', 'activity_feed', 'add_landlord_role', 'admin_add_property', 'admin_announcement_cancel', 'admin_announcement_count', 'admin_announcement_save', 'admin_announcement_send', 'admin_announcement_test', 'admin_announcements', 'admin_audit_log', 'admin_cohorts', 'admin_corp_bank_apply', 'admin_cost_delete', 'admin_cost_save', 'admin_delete_message', 'admin_delete_user', 'admin_extend_trial', 'admin_kpis', 'admin_messages', 'admin_monthly',
     'admin_org_auto_pay', 'admin_org_delete', 'admin_org_pay_request', 'admin_org_save', 'admin_org_set_master', 'admin_orgs', 'admin_pay_request', 'admin_pay_set', 'admin_revenue_save', 'admin_send_email',
     'admin_set_ban', 'admin_set_cpi', 'admin_set_plan', 'admin_subscription_events', 'admin_subscriptions', 'admin_threads', 'admin_user_roles', 'admin_users',
-    'announcement_mark', 'announcement_unsubscribe', 'corp_pay_receipt', 'create_rent_certificate', 'delete_my_account', 'file_in_locked_inspect', 'file_review_ok', 'has_access', 'import_properties', 'investor_report_mail', 'invite_preview', 'is_admin', 'is_banned', 'is_member',
+    'announcement_mark', 'announcement_unsubscribe', 'corp_pay_receipt', 'create_rent_certificate', 'delete_my_account', 'document_set_general', 'file_in_locked_inspect', 'file_review_ok', 'has_access', 'import_properties', 'in_tenancy', 'investor_report_mail', 'invite_preview', 'is_admin', 'is_banned', 'is_member',
     'is_org_master', 'is_org_member', 'is_owner', 'is_site_resident', 'link_site_unit',
-    'member_can', 'member_role', 'msg_side', 'my_access', 'my_announcements', 'my_corp_payments', 'my_orgs', 'my_site_units',
+    'member_can', 'member_role', 'msg_side', 'my_access', 'my_announcements', 'my_corp_payments', 'my_orgs', 'my_site_units', 'my_tenancy',
     'org_bank_save', 'org_can', 'org_detail', 'org_invite_create', 'org_invite_delete', 'org_invite_info', 'org_member_remove', 'org_member_set', 'org_role_delete', 'org_role_save',
     'org_transfer_master',
     'post_system_message',
-    'register_device_token', 'rent_bank_apply', 'report_error', 'reports_today', 'review_ok', 'shares_property', 'signup_code_ok', 'site_bank_apply', 'site_cash_summary', 'site_file_read_ok', 'site_file_write_ok', 'site_folder_ok', 'site_invite_info', 'site_invite_mail', 'site_linked', 'site_linked_tenants', 'site_meeting_reply', 'site_poll_results', 'site_poll_vote', 'site_project_vote_close', 'site_project_vote_open', 'site_project_vote_sync', 'site_report', 'site_resident_code', 'site_role', 'storage_quota_ok', 'submit_lead', 'team_list', 'team_remove', 'team_set', 'unregister_device_token', 'verify_rent_certificate'
+    'register_device_token', 'rent_bank_apply', 'report_error', 'reports_today', 'review_ok', 'shares_property', 'signup_code_ok', 'site_bank_apply', 'site_cash_summary', 'site_file_read_ok', 'site_file_write_ok', 'site_folder_ok', 'site_invite_info', 'site_invite_mail', 'site_linked', 'site_linked_tenants', 'site_meeting_reply', 'site_poll_results', 'site_poll_vote', 'site_project_vote_close', 'site_project_vote_open', 'site_project_vote_sync', 'site_report', 'site_resident_code', 'site_role', 'storage_quota_ok', 'submit_lead', 'team_list', 'team_remove', 'team_set', 'tenancy_at_ok', 'tenancy_doc_ok', 'tenancy_file_ok', 'tenancy_from', 'tenancy_month_ok', 'tenancy_rent_ok', 'tenancy_since', 'tenancy_staff', 'unregister_device_token', 'verify_rent_certificate'
   ]);
 });
 

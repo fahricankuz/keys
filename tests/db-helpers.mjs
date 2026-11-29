@@ -17,7 +17,7 @@ export const STUB = `
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   create schema if not exists storage;
   create table if not exists storage.buckets (id text primary key, name text, public boolean);
-  create table if not exists storage.objects (id uuid default gen_random_uuid(), bucket_id text, name text, owner uuid);
+  create table if not exists storage.objects (id uuid default gen_random_uuid(), bucket_id text, name text, owner uuid, created_at timestamptz default now());   -- Supabase storage.objects ile aynı sütunlar (created_at: kiracılık dönemi dosya kuralı)
   alter table storage.objects enable row level security;
   create or replace function storage.foldername(name text) returns text[] language sql immutable as
     $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
@@ -50,7 +50,7 @@ export async function newDb() {
   const as = async (uid, anon = false) => db.exec(`reset role; select set_config('request.jwt.claim.sub', '${uid || ''}', false);` + (uid ? ' set role authenticated;' : anon ? ' set role anon;' : ''));
   const q = async (sql, params) => (await db.query(sql, params)).rows;
   await as(ID.L);
-  await db.query(`insert into public.properties (id, owner_id, name, rent, due_day) values ('p1', $1, 'Moda', 30000, 5)`, [ID.L]);
+  await db.query(`insert into public.properties (id, owner_id, name, rent, due_day, start_date) values ('p1', $1, 'Moda', 30000, 5, '2025-01-01')`, [ID.L]);
   const [{ code }] = await q(`insert into public.invites (property_id, created_by) values ('p1', $1) returning code`, [ID.L]);
   await as(ID.T);
   await q(`select public.accept_invite($1)`, [code]);

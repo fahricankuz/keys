@@ -2,7 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { S, ui, STEPS, CONDITIONS, docCatsFor, isCommercial } from '../domain/state';
+import { S, ui, STEPS, CONDITIONS, docCatsFor, isCommercial, save } from '../domain/state';
+import { host } from '../domain/host';
+import { setDocGeneral } from '../domain/tenancy';
 import { estimate, stopajRate } from '../domain/tax';
 import {
   P, period, remaining, openReqs, otherPerson, otherLabel, rentAt, expectedAt, tenantsLabel, meTenant, senderName,
@@ -567,6 +569,7 @@ export function SecDocs({ p }: { p: any }) {
                     {d.note ? <Text v="small">{d.note}</Text> : null}
                     <ReviewChip kind="document" pid={p.id} id={d.id} />
                     <Muted>{t('Yüklendi')} {fmtFull(parse(d.at))}{d.until ? ' · ' + (d.cat === 'Tahliye taahhütnamesi' ? t('tahliye') : t('bitiş')) + ' ' + fmtFull(parse(d.until)) : ''}</Muted>
+                    {LIVE && d.general !== undefined && can(p.id, 'decide') ? <DocScope p={p} d={d} /> : null}
                   </View>
                   {soon ? <Chip tone="warn" label={t('{n} gün', { n: daysTo(d.until) })} /> : null}
                   {ui.role === 'tenant' || isOwnerOf(p.id) || memberRole(p.id) === 'agent'
@@ -579,6 +582,30 @@ export function SecDocs({ p }: { p: any }) {
       })}
       {LIVE ? null : <Muted>{t('Bu sürümde dosyalar cihazdan çıkmaz; yalnızca adları ve küçültülmüş görselleri saklanır.')}</Muted>}
     </Stack>
+  );
+}
+
+/** Belgenin kapsamı (yalnız mülk sahibi ve karar yetkili ekip): "Bu kiracılık dönemine ait" belge yalnız o dönemin kiracısına görünür;
+    "Mülke ait" belgeyi (DASK, yönetim planı, tapu…) sonraki kiracılar da görür. Dokununca değişir. */
+function DocScope({ p, d }: { p: any; d: any }) {
+  const c = useColors();
+  const [busy, setBusy] = useState(false);
+  const flip = async () => {
+    if (busy) return;
+    setBusy(true);
+    try { await setDocGeneral(d.id, !d.general); d.general = !d.general; save(); }
+    catch (e) { host.notify({ title: t('İşlem yapılamadı'), body: humanError(e), icon: 'doc' }); }
+    setBusy(false);
+  };
+  return (
+    <PressScale onPress={flip} accessibilityRole="button" scaleTo={0.97}
+      accessibilityLabel={d.general ? t('Mülke ait: sonraki kiracılar da görür. Bu döneme bağla') : t('Bu kiracılık dönemine ait. Mülke ait yap')}
+      style={{ alignSelf: 'flex-start', marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999,
+        borderWidth: 1, borderColor: c.line, backgroundColor: d.general ? c.okBg : c.surface2 }}>
+      <Text v="small" color={d.general ? c.okInk : c.muted} style={{ fontFamily: fonts.bodyBold }}>
+        {busy ? '…' : d.general ? t('Mülke ait · tüm kiracılar görür') : t('Bu kiracılık dönemine ait')}
+      </Text>
+    </PressScale>
   );
 }
 

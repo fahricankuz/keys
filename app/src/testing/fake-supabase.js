@@ -1175,6 +1175,15 @@ export function createClient(url, key, opts){
         r.receipt = { path:args.path, name:args.name || 'Dekont', at:now() }; persist(db);
         return { data:null, error:null };
       }
+      // migration kiracilik_donemi: belgeyi mülke ait yapar ya da açık döneme bağlar (yalnız mülk sahibi).
+      if (name === 'document_set_general'){
+        const d = (db.tables.documents || []).find(x => x.id === args.doc);
+        if (!d) return { data:null, error:{ message:'Belge bulunamadı', code:'P0002' } };
+        const p = db.tables.properties.find(x => x.id === d.property_id);
+        if (!p || p.owner_id !== me) return { data:null, error:{ message:'Bu işlem için yetkin yok', code:'42501' } };
+        d.tenancy_id = args.general ? null : 'acik-donem'; persist(db);
+        return { data:null, error:null };
+      }
       // migration kurumsal_ekstre_paket: ekstreden kurum ödemesi (aynı hareket bir kez).
       if (name === 'admin_corp_bank_apply'){
         if (!isAdmin(db, me)) return { data:null, error:{ message:'Yönetici yetkisi gerekli', code:'42501' } };
