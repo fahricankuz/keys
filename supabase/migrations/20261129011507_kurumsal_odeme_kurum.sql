@@ -183,7 +183,7 @@ grant execute on function public.corp_pay_receipt(uuid, text, text) to authentic
 -- Dekont dosyası: "odeme-<kişi>/<dosya>" klasörüne yalnız kişinin kendisi yükler; okuma evim_read kuralıyla (yükleyen ve yönetici).
 drop policy if exists corp_receipt_write on storage.objects;
 create policy corp_receipt_write on storage.objects for insert to authenticated
-  with check (bucket_id = 'evim' and (storage.foldername(name))[1] = 'odeme-' || auth.uid()::text);
+  with check (bucket_id = 'evim' and (storage.foldername(name))[1] = 'odeme-' || (select auth.uid())::text);
 
 /** Günlük iş (cron): ayın 1'inde aylık otomatik istekler; ardından müşteriye hatırlatmalar.
     Otomatik istek: auto_pay açık, etkin, sözleşmesi bitmemiş, sözleşme bedeli girilmiş ve master yöneticisi olan kurum;
