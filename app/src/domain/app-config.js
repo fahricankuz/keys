@@ -81,3 +81,40 @@ export function useBillingPaused(){
 
 /** Testler ve çıkış için: önbelleği sıfırlar. */
 export function resetAppConfig(){ cache = null; freshUntil = 0; inflight = null; bump(); }
+
+/* ---- SMS (public.app_config → sms_enabled) ----------------------------------------------------------------------
+   SMS hatırlatmaları uygulamada ancak bu ayar true olunca görünür (Ayarlar → Bildirimler'deki SMS düğmesi). Satır yoksa ya da
+   okunamazsa kapalı. Gönderimin kendisi ayrıca push fonksiyonundaki SMS_PROVIDER gizli değerine bağlıdır (sms.ts).
+   Açmak için (Netgsm): Supabase'e SMS_PROVIDER=netgsm, NETGSM_USER, NETGSM_PASS, NETGSM_HEADER girilir; ardından
+   app_config'e ('sms_enabled', true) yazılır. Yeni sürüm gerekmez. Ayrıntı: docs/sms.md. */
+let smsCache = null;
+let smsUntil = 0;
+let smsFlight = null;
+
+function loadSms(){
+  if (smsFlight) return smsFlight;
+  smsFlight = client()
+    .then((c) => c.from('app_config').select('value').eq('key', 'sms_enabled').maybeSingle())
+    .then((res) => {
+      if (res.error) throw res.error;
+      const v = res.data ? parsePaused(res.data.value) === true : false;
+      const changed = smsCache !== v; smsCache = v; smsUntil = Date.now() + TTL; if (changed) bump();
+    })
+    .catch(() => { smsUntil = Date.now() + RETRY; })
+    .then(() => { smsFlight = null; });
+  return smsFlight;
+}
+
+/** SMS hatırlatmaları uygulamada görünsün mü (sunucudaki sms_enabled; okunamazsa kapalı). */
+export function smsOn(){
+  if (!LIVE) return false;
+  if (Date.now() >= smsUntil) loadSms();
+  return smsCache === true;
+}
+
+/** Ekranlar için: değer sunucudan gelince yeniden çizer. */
+export function useSmsOn(){
+  useSyncExternalStore(subscribe, snapshot, snapshot);
+  useEffect(() => { if (LIVE) loadSms(); }, []);
+  return smsOn();
+}

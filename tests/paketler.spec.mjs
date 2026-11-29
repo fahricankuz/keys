@@ -167,8 +167,18 @@ test('mülk sınırı: Başlangıç 1 mülk satın alındıysa ikinci mülk ekle
   await page.getByRole('button', { name: 'Giriş yap' }).click();
   await expect(page).toHaveURL(/\/uygulama/);
   await expect(page.getByText('Moda Dairesi').first()).toBeVisible();
-  // SMS ayarı kilitli (Başlangıç).
+  // SMS sunucuda açılmadıkça (app_config.sms_enabled) uygulamada hiç görünmez; açılınca Başlangıç'ta kilitli.
   await page.goto(url('/uygulama/ayarlar'));
+  await page.getByRole('button', { name: 'Bildirimler', exact: true }).click();
+  await expect(page.getByText('E-posta', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^SMS/)).toHaveCount(0);
+  await expect(page.getByText('Profesyonel’e özel')).toHaveCount(0);
+  await page.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('__fakedb'));
+    d.tables.app_config.push({ key: 'sms_enabled', value: true });
+    localStorage.setItem('__fakedb', JSON.stringify(d));
+  });
+  await page.reload();
   await page.getByRole('button', { name: 'Bildirimler', exact: true }).click();
   await expect(page.getByText('Profesyonel’e özel')).toBeVisible();
   // İkinci mülk: sınır uyarısı ve adet artırma.
