@@ -17,7 +17,7 @@ const SUPABASE_STUB = `
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   create schema if not exists storage;
   create table if not exists storage.buckets (id text primary key, name text, public boolean);
-  create table if not exists storage.objects (id uuid default gen_random_uuid(), bucket_id text, name text, owner uuid);
+  create table if not exists storage.objects (id uuid default gen_random_uuid(), bucket_id text, name text, owner uuid, created_at timestamptz default now());   -- Supabase storage.objects ile aynı sütunlar (created_at: kiracılık dönemi dosya kuralı)
   alter table storage.objects enable row level security;
   create or replace function storage.foldername(name text) returns text[] language sql immutable as
     $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;

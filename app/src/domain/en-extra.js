@@ -2049,6 +2049,11 @@ export const EN_EXTRA = {
   "Yeni duyuru": "New announcement",
   "Tür": "Type",
   "Durdur": "Stop",
+  // Kiracılık dönemi: belgenin kapsamı
+  "Mülke ait · tüm kiracılar görür": "Property document · all tenants see it",
+  "Bu kiracılık dönemine ait": "Belongs to this tenancy",
+  "Mülke ait: sonraki kiracılar da görür. Bu döneme bağla": "Property document: later tenants see it too. Link to this tenancy",
+  "Bu kiracılık dönemine ait. Mülke ait yap": "Belongs to this tenancy. Make it a property document",
   // Ödeme penceresi, yönetici ekstresi, ekstrenin paket kilidi
   "{a} pakette": "In {a}",
   "Açıklamaya kodu yazdıysanız dekont gerekmez; ödemeniz kendiliğinden tanınır.": "If you wrote the code in the description, no receipt is needed; your payment is recognised automatically.",

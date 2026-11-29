@@ -81,7 +81,9 @@ export function buildProperty(d){
     })).sort((a, b) => a.date === b.date ? (a.id < b.id ? 1 : -1) : (a.date < b.date ? 1 : -1)),
     msgs: (d.messages || []).map(messageFromRow).sort((a, b) => a.at - b.at),
     docs: (d.documents || []).map(x => clean({
-      id: x.id, cat: x.cat, name: x.name, at: x.uploaded_on, until: x.until || undefined, path: x.path || undefined, note: x.note || undefined
+      id: x.id, cat: x.cat, name: x.name, at: x.uploaded_on, until: x.until || undefined, path: x.path || undefined, note: x.note || undefined,
+      // Kiracılık dönemi (migration kiracilik_donemi): döneme bağlı değilse "mülke ait" (sonraki kiracılar da görür). Yalnız sunucudan okunur.
+      general: 'tenancy_id' in x ? x.tenancy_id == null : undefined
     })),
     expenses: (d.expenses || []).map(e => clean({
       id: e.id, cat: e.cat, amount: num(e.amount), date: e.spent_on, note: e.note || '', reqId: e.req_id || undefined
