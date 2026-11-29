@@ -76,6 +76,13 @@ export function hasFeature(f, a = access()){
   return (FEATURES[f] || []).includes(plan);
 }
 
+/** Banka ekstresinden kira tahsilatı: Başlangıç dışındaki paketler; denemede, satın alma sayfasında Başlangıç seçildiyse kapalı.
+    Sunucu aynı kuralı uygular (migration kurumsal_ekstre_paket → ekstre_ok). */
+export function ekstreAllowed(a = access()){
+  if (!hasFeature('ekstre', a)) return false;
+  return !(ui.role === 'landlord' && a && a.plan === 'trial' && S.settings?.planChoice?.plan === 'tek');
+}
+
 /* ---- Satın alma sayfasındaki seçim ---------------------------------
    Ödeme sistemi bağlanana kadar "1 ay ücretsiz başla" kayda yönlendirir. Seçilen paket, mülk adedi ve dönem
    önce cihazda tutulur, mülk sahibi hesabıyla oturum açılınca profil ayarlarına (profiles.settings.planChoice)

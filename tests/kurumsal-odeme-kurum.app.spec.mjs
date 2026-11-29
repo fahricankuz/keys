@@ -59,17 +59,28 @@ test('yönetici kurumdan ödeme ister; müşteri kartı görür, dekont yükler;
   await page.getByRole('button', { name: 'Kurumda aç' }).click();
   await expect(page.getByRole('button', { name: 'Tüm kurumları göster' })).toBeVisible();
 
-  // Müşteri: ana ekranda kart, kopyalanabilir havale bilgisi ve dekont.
+  // Müşteri: uygulama açılınca pencere; alıcı, IBAN, tutar ve kod kopyalanır; dekont isteğe bağlı.
   await login(page, '/giris/mulk-sahibi', 'ev@ornek.com');
   await pickRole(page);
-  await expect(page.getByText('Ödeme bekliyor', { exact: true })).toBeVisible({ timeout: 15000 });
-  await expect(page.getByRole('button', { name: 'Açıklama kodu kopyala' })).toContainText('KOD234');
+  const pop = page.getByRole('alert', { name: 'Ödeme bekliyor' });
+  await expect(pop).toBeVisible({ timeout: 15000 });
+  for (const x of ['Alıcı', 'IBAN', 'Tutar']) await expect(pop.getByRole('button', { name: x + ' kopyala' })).toBeVisible();
+  await expect(pop.getByRole('button', { name: 'Açıklama kodu kopyala' })).toContainText('KOD234');
+  await expect(pop.getByText('Açıklamaya kodu yazdıysanız dekont gerekmez; ödemeniz kendiliğinden tanınır.')).toBeVisible();
+  // "Daha sonra": pencere kapanır, şerit kalır; şeride dokununca yine açılır.
+  await pop.getByRole('button', { name: 'Daha sonra' }).click();
+  await expect(pop).toHaveCount(0);
+  await page.getByRole('button', { name: 'Ödeme bilgilerini göster' }).click();
+  await expect(pop).toBeVisible();
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Dekont yükle' }).click();
+  await pop.getByRole('button', { name: 'Dekont yükle (isteğe bağlı)' }).click();
   await (await chooser).setFiles(PNG);
-  await expect(page.getByText('Dekont alındı; ödeme onaylanınca paketiniz tanımlanır.')).toBeVisible();
+  await expect(pop.getByText('Dekont alındı; ödeme onaylanınca paketiniz tanımlanır.')).toBeVisible();
   d = await db(page);
   expect(d.tables.corp_payments[0].receipt.path).toMatch(new RegExp('^odeme-' + ID.landlord + '/'));
+  // Dekont pencereyi kaldırmaz: bildirime dokununca (/uygulama?odeme=…) yine açılır.
+  await page.goto(url('/uygulama?odeme=' + d.tables.corp_payments[0].id));
+  await expect(pop).toBeVisible({ timeout: 15000 });
 
   // Yönetici: dekontu görür, "Ödeme alındı"; müşteride kart kaybolur, sözleşme dönem sonuna uzar.
   await login(page, '/giris/yonetici', 'admin@ornek.com');
@@ -82,7 +93,42 @@ test('yönetici kurumdan ödeme ister; müşteri kartı görür, dekont yükler;
   await pickRole(page);
   await expect(page).toHaveURL(/\/uygulama/);
   await page.waitForTimeout(2000);
-  await expect(page.getByText('Ödeme bekliyor', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('alert', { name: 'Ödeme bekliyor' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Ödeme bilgilerini göster' })).toHaveCount(0);
+});
+
+test('yönetici ekstre yükler: açıklama kodlu havale bekleyen istekle kesin eşleşir, onaylanınca ödendi olur; ikinci yüklemede tekrar yok', async ({ page }) => {
+  await page.addInitScript(() => {
+    const d = JSON.parse(localStorage.getItem('__fakedb'));
+    d.tables.corp_payments = d.tables.corp_payments || [];
+    if (!d.tables.corp_payments.length) d.tables.corp_payments.push({ id: 'cp9', user_id: '00000000-0000-4000-8000-00000000000a', org_id: 'o1', method: 'havale', plan: 'kurumsal',
+      units: 12, sector: 'emlak', amount: 500, ref: 'ANH-BBBBBB', status: 'pending', period: '2026-12-01', due_on: '2026-12-10',
+      account: { bank: 'Örnek Bank', holder: 'Anahtar A.Ş.', iban: 'TR' + '0'.repeat(24) }, created_at: new Date().toISOString() });
+    localStorage.setItem('__fakedb', JSON.stringify(d));
+  });
+  await login(page, '/giris/yonetici', 'admin@ornek.com');
+  await page.getByRole('button', { name: 'Kurumsal ödeme', exact: true }).first().click();
+  const csv = ['T. GARANTİ BANKASI A.Ş.', '', 'Tarih;Açıklama;Etiket;Tutar;Bakiye;Dekont No',
+    ['03/12/2026', 'ORNEK EMLAK LTD KOD234', 'Para Transferi', '500', '0', '1'].join(';'),
+    ['03/12/2026', 'BILINMEYEN GONDEREN', 'Para Transferi', '750', '0', '2'].join(';')].join('\n');
+  const upload = async () => {
+    const pick = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: /^(Ekstre yükle|Ekstre ekle)$/ }).click();
+    await (await pick).setFiles([{ name: 'ekstre.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'utf8') }]);
+  };
+  await upload();
+  await expect(page.getByText(/1 kesin · 0 öneri · 1 eşleşmeyen/)).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: /Örnek Emlak · ANH-BBBBBB/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Seçilenleri onayla (1)' }).click();
+  await expect(page.getByText('İşlendi')).toBeVisible();
+  const d = await db(page);
+  expect(d.tables.corp_payments[0]).toMatchObject({ status: 'paid', provider_ref: expect.stringMatching(/^ekstre:/) });
+  expect(d.tables.corp_bank_txns).toHaveLength(1);
+  expect(d.tables.organizations[0].contract_until).toBe('2026-12-31');
+  await page.reload();
+  await page.getByRole('button', { name: 'Kurumsal ödeme', exact: true }).first().click();
+  await upload();
+  await expect(page.getByText(/1 daha önce işlenmiş/)).toBeVisible();
 });
 
 test('bireysel paket isteği müşteri kartında görünmez', async ({ page }) => {
@@ -98,4 +144,29 @@ test('bireysel paket isteği müşteri kartında görünmez', async ({ page }) =
   await expect(page).toHaveURL(/\/uygulama/);
   await page.waitForTimeout(2000);
   await expect(page.getByText('Ödeme bekliyor', { exact: true })).toHaveCount(0);
+});
+
+test('ekstreden kira tahsilatı: Başlangıç denemesinde kilitli görünür ve paketleri açar; normal denemede açık', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem('__ekstre_kilit')) return;
+    const d = JSON.parse(localStorage.getItem('__fakedb'));
+    d.tables.org_members = [];
+    const p = d.tables.profiles.find((x) => x.id === '00000000-0000-4000-8000-00000000000a');
+    p.settings = { ...(p.settings || {}), planChoice: { plan: 'tek', units: 1, yearly: false } };
+    localStorage.setItem('__fakedb', JSON.stringify(d)); localStorage.setItem('__ekstre_kilit', '1');
+  });
+  await login(page, '/giris/mulk-sahibi', 'ev@ornek.com');
+  await pickRole(page);
+  await expect(page.getByText('🔒 Profesyonel pakette')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole('button', { name: 'Ekstre yükle' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Paketleri gör' }).first()).toBeVisible();
+  // Seçim Profesyonel olunca açılır.
+  await page.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('__fakedb'));
+    d.tables.profiles.find((x) => x.id === '00000000-0000-4000-8000-00000000000a').settings.planChoice.plan = 'bes';
+    localStorage.setItem('__fakedb', JSON.stringify(d));
+  });
+  await page.goto(url('/uygulama'));
+  await expect(page.getByRole('button', { name: 'Ekstre yükle' })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('🔒 Profesyonel pakette')).toHaveCount(0);
 });

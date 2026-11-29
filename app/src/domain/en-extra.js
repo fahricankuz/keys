@@ -2049,6 +2049,15 @@ export const EN_EXTRA = {
   "Yeni duyuru": "New announcement",
   "Tür": "Type",
   "Durdur": "Stop",
+  // Ödeme penceresi, yönetici ekstresi, ekstrenin paket kilidi
+  "{a} pakette": "In {a}",
+  "Açıklamaya kodu yazdıysanız dekont gerekmez; ödemeniz kendiliğinden tanınır.": "If you wrote the code in the description, no receipt is needed; your payment is recognised automatically.",
+  "Banka ekstresini (Excel ya da CSV) yükle; gelen havaleler kurumun açıklama koduna ve adına göre bekleyen isteklerle eşleşir. Onayladığın istek ödendi olur: paket tanımlanır, sözleşme uzar, müşteriye bildirim gider. Dosya sunucuya gönderilmez.": "Upload the bank statement (Excel or CSV); incoming transfers are matched to pending requests by the organisation's reference code and name. A request you confirm is marked paid: the plan is set, the contract is extended and the customer is notified. The file is not sent to the server.",
+  "Bankadan indirdiğin hesap hareketlerini yükle; gelen kira ödemeleri açıklama koduna ve kiracının adına göre kendiliğinden eşleşsin. {a} ve {b} paketlerinde var.": "Upload the transactions you download from your bank; incoming rent is matched automatically by reference code and tenant name. Available in {a} and {b}.",
+  "Bu ödeme birden çok isteği kapatıyor; istekleri tek tek \"Ödeme alındı\" ile işaretle.": "This payment covers more than one request; mark the requests one by one with \"Payment received\".",
+  "dekont alındı, onay bekleniyor": "receipt received, awaiting confirmation",
+  "Dekont yükle (isteğe bağlı)": "Upload receipt (optional)",
+  "Ödeme bilgilerini göster": "Show payment details",
   // Kurumsal ödeme: kuruma bağlı istek, "Ödeme bekliyor" kartı
   "Açıklama kodu {code}": "Reference code {code}",
   "Aylık otomatik istek açık": "Monthly automatic request on",

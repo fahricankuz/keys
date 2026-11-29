@@ -6,6 +6,8 @@ import * as Clipboard from 'expo-clipboard';
 import { t, locale } from '../domain/i18n';
 import { humanError, previewUrl } from '../domain/admin';
 import { adminOrgs } from '../domain/org';
+import { applyCorpTxn, corpSource, seenCorpTxns } from '../domain/admin-pay';
+import { StatementImport } from './site-ekstre';
 import { deletePayAccount, ibanOk, ibanShow, loadCorpPayments, loadPayAccounts, paySet, payWa, posStatus, savePayAccount } from '../domain/admin-pay';
 import { planLabel } from '../domain/plans';
 import { tl } from '../domain/util';
@@ -70,10 +72,11 @@ export function PaySettings() {
   const [edit, setEdit] = useState<any>(null);
   const [f, setF] = useState('pending');
   const [err, setErr] = useState<string | null>(null);
-  const [orgName, setOrgName] = useState<Record<string, string>>({});
+  const [orgList, setOrgList] = useState<Record<string, any>>({});
+  const orgName = Object.fromEntries(Object.values(orgList).map((o: any) => [o.id, o.name]));
   const load = async () => {
     try { setAcc(await loadPayAccounts()); setPays(await loadCorpPayments()); setErr(null); } catch (e) { setErr(humanError(e)); }
-    adminOrgs().then((l: any[]) => setOrgName(Object.fromEntries(l.map((o) => [o.id, o.name])))).catch(() => {});
+    adminOrgs().then((l: any[]) => setOrgList(Object.fromEntries(l.map((o) => [o.id, o])))).catch(() => {});
   };
   useEffect(() => { load(); posStatus().then(setPos); }, []);
   const act = async (fn: () => Promise<any>) => { try { await fn(); load(); } catch (e) { setErr(humanError(e)); } };
@@ -106,6 +109,12 @@ export function PaySettings() {
           ? <Text v="small" color={c.okInk}>{t('Bağlı ({p}). "Paket ver"de Sanal POS seçilince kartla ödeme bağlantısı oluşur.', { p: pos.provider })}</Text>
           : <Muted>{t('Henüz bağlı değil. Sağlayıcıyla (Moka) anlaşınca üye işyeri bilgileri Supabase’e gizli değer olarak girilir; seçenek kendiliğinden açılır.')}</Muted>}
       </Card>
+      {pays && Object.keys(orgList).length ? (
+        <StatementImport source={{ ...corpSource(pays, Object.values(orgList)), target: (m: any) => (m.unit ? orgList[m.unit.id]?.name || '' : '')
+            + (m.parts.length ? ' · ' + m.parts.map((x: any) => x.charge.title + ' · ' + tl(x.charge.amount)).join(', ') : '') }}
+          seen={seenCorpTxns} apply={applyCorpTxn} reload={load}
+          lead={t('Banka ekstresini (Excel ya da CSV) yükle; gelen havaleler kurumun açıklama koduna ve adına göre bekleyen isteklerle eşleşir. Onayladığın istek ödendi olur: paket tanımlanır, sözleşme uzar, müşteriye bildirim gider. Dosya sunucuya gönderilmez.')} />
+      ) : null}
       <Card gap={10}>
         <H2>{t('Ödeme istekleri')}</H2>
         <Seg value={f} onChange={setF} options={[['pending', t('Bekleyen')], ['paid', t('Ödendi')], ['cancelled', t('İptal')], ['all', t('Hepsi')]]} />

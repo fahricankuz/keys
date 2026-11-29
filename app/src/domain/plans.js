@@ -75,7 +75,8 @@ export const FEATURES = {
   import: ['bes', 'kurumsal', 'trial', 'pro'],    // Excel / CSV ile toplu içe aktarma
   report: ['bes', 'kurumsal', 'trial', 'pro'],    // net getiri, yıllık rapor, Excel dışa aktarma, vergi tahmini
   sms: ['bes', 'kurumsal', 'trial', 'pro'],       // SMS hatırlatmaları (kota sonra belirlenir); sunucuda da denetlenir
-  mailReport: ['bes', 'kurumsal', 'trial', 'pro'] // aylık ve yıllık rapor e-postası (supabase/functions/report)
+  mailReport: ['bes', 'kurumsal', 'trial', 'pro'], // aylık ve yıllık rapor e-postası (supabase/functions/report)
+  ekstre: ['bes', 'kurumsal', 'trial', 'pro']      // banka ekstresinden kira tahsilatı; denemede Başlangıç seçiliyse kapalı (billing.ekstreAllowed); sunucuda ekstre_ok
 };
 
 /** Paket kartlarında gösterilen maddeler. */

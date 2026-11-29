@@ -22,7 +22,7 @@ import { useAuth } from '../auth/auth';
 import { RoleSwitcher } from './RoleSwitcher';
 import { myContexts } from './ctx';
 import { AnnounceBanner, AnnounceCard } from './announce';
-import { CorpPayDue } from './corp-pay';
+import { CorpPayBanner, CorpPayModal } from './corp-pay';
 
 type Item = { label: string; icon: string; path: string; badge?: number };
 const SETTINGS = '/uygulama/ayarlar';
@@ -218,12 +218,13 @@ export default function AppShell({ children }: { children: ReactNode }) {
         <View style={{ flex: 1 }}>
           {!desktop && myContexts().length > 1 ? <View style={{ paddingHorizontal: 14, paddingTop: 10 }}><RoleSwitcher compact /></View> : null}
           {/* Duyuru şeridi yalnız ana sekmelerin üstünde (yönetici paneli › Duyurular). */}
-          {tabs.some((x: any) => String(x.path).split('?')[0] === pathname.replace(/\/$/, '')) ? <><CorpPayDue /><AnnounceBanner /></> : null}
+          {tabs.some((x: any) => String(x.path).split('?')[0] === pathname.replace(/\/$/, '')) ? <><CorpPayBanner /><AnnounceBanner /></> : null}
           <View style={{ flex: 1 }}>{children}</View>
           {!desktop && <TabBar list={tabs} more={[...extra, { label: t('Ayarlar'), icon: 'gear', path: SETTINGS }]} />}
         </View>
       </View>
       <AnnounceCard />
+      <CorpPayModal />
       <OpenSplash />
     </OverlayProvider>
     </PanelPhone.Provider>

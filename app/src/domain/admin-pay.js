@@ -79,3 +79,41 @@ export function payPeriodNow(d = new Date()){
   const period = d.getFullYear() + '-' + p(d.getMonth() + 1);
   return { period, due: period + '-10' };
 }
+
+/* ---- Ekstreden kurum ödemesi (migration kurumsal_ekstre_paket) ----------------------------------------------
+   anahtar'ın banka ekstresi yönetici cihazında okunur; gelen havaleler kurumun açıklama koduna (pay_code) ve master yöneticinin ya da
+   fatura unvanının adına göre bekleyen isteklere eşleşir (ekstre.js → matchTxns, site ekranıyla aynı bileşen). */
+
+/** Eşleştirme kaynağı: kurumlar (birim gibi), adlar, istekler (tahakkuk gibi: bekleyen açık, ödenen "paid"). */
+export function corpSource(pays, orgs){
+  const units = [], residents = [], charges = [];
+  for (const o of orgs || []) {
+    units.push({ id: o.id, pay_code: o.pay_code || '', name: o.name });
+    [o.master?.name, o.billing?.title, o.name].filter((x) => x && String(x).trim().split(/\s+/).length >= 2)
+      .forEach((name) => residents.push({ unit_id: o.id, name }));
+  }
+  for (const p of pays || []) {
+    if (!p.org_id || p.status === 'cancelled') continue;
+    charges.push({ id: p.id, unit_id: p.org_id, month: String(p.period || p.created_at || '').slice(0, 7), kind: 'corp', title: p.ref,
+      amount: Number(p.amount), status: p.status === 'paid' ? 'paid' : 'open', paid_amount: p.status === 'paid' ? Number(p.amount) : 0, paid_on: p.paid_at || null });
+  }
+  return { units, residents, charges };
+}
+/** Daha önce işlenmiş hareketlerin parmak izleri. */
+export async function seenCorpTxns(fps){
+  const c = await client(), seen = new Set();
+  for (let i = 0; i < fps.length; i += 200) {
+    const { data, error } = await c.from('corp_bank_txns').select('fp').in('fp', fps.slice(i, i + 200));
+    if (error) throw error;
+    (data || []).forEach((r) => seen.add(r.fp));
+  }
+  return seen;
+}
+/** Eşleşen havaleyle isteği ödendi yapar (paket, sözleşme uzaması, bildirim: "Ödeme alındı" ile aynı). Daha önce işlendiyse false. */
+export async function applyCorpTxn(m, bank){
+  if (m.parts.length !== 1) throw new Error(t('Bu ödeme birden çok isteği kapatıyor; istekleri tek tek "Ödeme alındı" ile işaretle.'));
+  const c = await client();
+  const { data, error } = await c.rpc('admin_corp_bank_apply', { pid: m.parts[0].charge.id, fp: m.txn.fp, txn_date: m.txn.date, amount: m.txn.amount, bank: bank || '' });
+  if (error) throw error;
+  return data;
+}
