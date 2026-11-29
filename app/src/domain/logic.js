@@ -482,6 +482,9 @@ export function reminders(){
       if (!mine) out.push({ t:pre+t('çıkış tutanağı onayını bekliyor'), b:t('Kesintileri inceleyip onayla.'), go, w:2 });
       else if (both && ui.role === 'landlord') out.push({ t:pre+t('depozito iadesi'), b: t('{amount} iade edilecek.', { amount: tl(moveOutSummary(p).refund) }), go, w:2 });
     }
+    // Aşama 2a: iade yapıldı, son adım "Kiracılığı bitir" (mülk ekranındaki çıkış rehberinde).
+    if (p.moveOut && p.moveOut.refunded && ui.role === 'landlord')
+      out.push({ t:pre+t('kiracılığı bitir'), b:t('İade yapıldı. Son adım: dönemi kapat, mülk yeni kiracı için hazırlansın.'), go:'/mulk-sahibi/mulk/'+id, w:2 });
 
     if (!(p.inspect.tenantOk && p.inspect.landlordOk))
       out.push({ t:pre+t('tutanak onayı eksik'), b:t('Giriş tutanağını iki taraf da onaylamalı.'),

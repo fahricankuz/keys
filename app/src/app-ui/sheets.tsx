@@ -18,6 +18,7 @@ import TransferInfo from './TransferInfo';
 import { act, submit } from '../domain/services';
 import { access, trialDaysLeft, planLabel, unitsText, unitLimit, hasFeature, maxUnits, ownedCount, roomFor } from '../domain/billing';
 import { useBillingPaused, useSmsOn } from '../domain/app-config';
+import { finishTenancy } from './tenancy';
 import { can, isTeam, memberRole, roleLabel } from '../domain/team';
 import { TeamInviteSheet, TeamShareSheet, TeamMemberSheet } from './team';
 import { toApp } from '../domain/nav';
@@ -428,6 +429,7 @@ export function SettingsBody({ close, page }: { close: () => void; page?: boolea
           <H2>{t('Verilerin')}</H2>
           {ui.role === 'landlord' ? <Button kind="ghost" block title={t('Ödeme ve giderleri Excel olarak indir')} onPress={() => act('exportXlsx')} /> : null}
           <Button kind="ghost" block title={t('Tüm verimi indir (JSON)')} onPress={() => act('exportData')} />
+          {LIVE ? <Button kind="ghost" block title={t('Eski kiracılıklarım ve arşiv')} onPress={() => { host.closeSheet(); host.go('/uygulama/arsiv'); }} /> : null}
           {LIVE ? null : (
             <>
               <Button kind="ghost" block title={t('Yedekten geri yükle')} onPress={async () => { const text = await pickJson(); if (text) act('importData', { text }); }} />
@@ -928,6 +930,31 @@ function StartMoveOutSheet({ pid, close }: { pid?: string; close: () => void }) 
   );
 }
 
+/** Kiracının yanındaki ✕: kiracıyı doğrudan silmez; çıkış sürecini başlatma (önerilen) ya da hemen bitirme seçeneği sunar.
+    Ortak kiracılardan biri ya da bekleyen davetse yalnız o kişi çıkarılır (dönem açık kalır). */
+function EndTenantSheet({ pid, id, close }: { pid?: string; id?: string; close: () => void }) {
+  const p = propOf(pid);
+  const { open } = useSheet();
+  const tn = (p.tenants || []).find((x: any) => x.id === id);
+  if (!tn) return <Stack><Muted>{t('Kiracı bulunamadı.')}</Muted><Button kind="quiet" title={t('Kapat')} onPress={close} /></Stack>;
+  const active = (p.tenants || []).filter((x: any) => !x.pending);
+  const only = tn.pending || active.length > 1;
+  return (
+    <Stack>
+      <Title>{tn.pending ? t('Davet iptal edilsin mi?') : t('{name} için ne yapalım?', { name: tn.name })}</Title>
+      {only ? <>
+        <Muted>{tn.pending ? t('Davet kodu geçersiz olur.') : t('Mülkte başka kiracı da var; kiracılık dönemi açık kalır, yalnız bu kişi ayrılır.')}</Muted>
+        <Button block title={tn.pending ? t('Daveti iptal et') : t('Yalnız bu kiracıyı çıkar')} onPress={() => { close(); act('removeTenant', { pid: p.id, id: tn.id }); }} />
+      </> : <>
+        <Muted>{t('Kiracı ayrılıyorsa önce çıkış sürecini başlat: odalar karşılaştırılır, kesintiler onaylanır, depozito iade edilir, sonunda kiracılık biter. Depozito ve tutanak yoksa hemen bitirebilirsin.')}</Muted>
+        {p.moveOut ? null : <Button block title={t('Çıkış sürecini başlat (önerilen)')} onPress={() => { close(); open('cikis-baslat', { pid: p.id }); }} />}
+        <Button block kind={p.moveOut ? 'primary' : 'ghost'} title={t('Kiracılığı hemen bitir')} onPress={async () => { close(); await finishTenancy(p); }} />
+      </>}
+      <Button kind="quiet" block title={t('Vazgeç')} onPress={close} />
+    </Stack>
+  );
+}
+
 function DeductionSheet({ pid, close }: { pid?: string; close: () => void }) {
   const p = propOf(pid);
   const { v, set } = useVals({ label: '', amount: '', note: '' });
@@ -1197,6 +1224,7 @@ export function renderSheet(name: string, p: any, close: () => void): ReactNode 
     case 'belge': return <UploadSheet pid={p.pid} cat={p.cat} close={close} />;
     case 'gider': return <ExpenseSheet pid={p.pid} id={p.id} close={close} />;
     case 'cikis-baslat': return <StartMoveOutSheet pid={p.pid} close={close} />;
+    case 'kiraci-cikar': return <EndTenantSheet pid={p.pid} id={p.id} close={close} />;
     case 'kesinti': return <DeductionSheet pid={p.pid} close={close} />;
     case 'iade': return <RefundSheet pid={p.pid} close={close} />;
     case 'abonelik': return <SubscriptionSheet />;

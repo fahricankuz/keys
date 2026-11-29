@@ -30,6 +30,8 @@ import { JoinBanner } from './JoinCode';
 import { siteResidentOnly } from '../domain/site';
 import { SiteTeaser } from './site';
 import { RentStatementImport } from './site-ekstre';
+import { MoveOutGuide, PastTenants } from './tenancy';
+import { LIVE } from '../domain/config';
 import { SetupChecklist } from './checklist';
 import { CertificateCard } from './certificate';
 import { landlordSteps } from '../domain/checklist';
@@ -136,7 +138,7 @@ export function TenantPanel() {
       <RentHero p={p} />
       <SiteTeaser go={go} />
       <RenewalCard p={p} />
-      {p.moveOut && !p.moveOut.refunded ? <MoveOutTeaser p={p} to="/kiraci/belgeler/cikis" /> : null}
+      {p.moveOut ? (LIVE ? <MoveOutGuide p={p} to="/kiraci/belgeler/cikis" /> : !p.moveOut.refunded ? <MoveOutTeaser p={p} to="/kiraci/belgeler/cikis" /> : null) : null}
       <Row wrap gap={10}>
         {qa.map(([label, icon, fn], i) => (
           <PressScale key={label} onPress={fn} accessibilityRole="button" scaleTo={0.96} wrapStyle={{ flexGrow: 1, flexBasis: '45%' }}
@@ -383,7 +385,7 @@ function TenantsCard({ p }: { p: any }) {
         <PersonRow key={tn.id} abbr={tn.pending ? '?' : initials(tn.name)} name={tn.name || t('Davet bekleniyor')} sub={tn.email || tn.phone || t('İletişim bilgisi yok')}
           right={<Row gap={6}>
             {tn.phone ? <IconBtn name="phone" size={16} label={t('{name} ara|telefon', { name: tn.name })} onPress={() => Linking.openURL('tel:' + tn.phone).catch(() => {})} /> : null}
-            {isOwnerOf(p.id) ? <IconBtn name="x" size={16} label={tn.name + ' ' + t('kiracısını çıkar')} onPress={() => act('removeTenant', { pid: p.id, id: tn.id })} /> : null}
+            {isOwnerOf(p.id) ? <IconBtn name="x" size={16} label={tn.name + ' ' + t('kiracısını çıkar')} onPress={() => (LIVE ? open('kiraci-cikar', { pid: p.id, id: tn.id }) : act('removeTenant', { pid: p.id, id: tn.id }))} /> : null}
           </Row>} />
       )) : <Muted>{t('Bu mülkte kayıtlı kiracı yok. Kiracı ekleyerek davet edebilirsin.')}</Muted>}
       {can(p.id, 'message') ? <Button kind="ghost" title={t('Mesaj gönder')} icon={<Icon name="chat" size={15} />} onPress={() => go('/mulk-sahibi/mulk/' + p.id + '/mesaj')} /> : null}
@@ -409,7 +411,7 @@ export function PropDetail({ pid, sub = 'ozet' }: { pid: string; sub?: string })
       <Stack>
         <TenantsCard p={p} />
         <RentHero p={p} />
-        {p.moveOut && !p.moveOut.refunded ? <MoveOutTeaser p={p} to={'/mulk-sahibi/mulk/' + p.id + '/cikis'} /> : null}
+        {p.moveOut ? (LIVE ? <MoveOutGuide p={p} to={'/mulk-sahibi/mulk/' + p.id + '/cikis'} /> : !p.moveOut.refunded ? <MoveOutTeaser p={p} to={'/mulk-sahibi/mulk/' + p.id + '/cikis'} /> : null) : null}
         <Card gap={4}>
           <KV k={t('Mülk tipi')} v={t(p.type) + (p.area ? ' · ' + p.area + ' m²' : '')} />
           <KV k={p.stopaj ? t('Aylık brüt kira') : t('Aylık kira')} v={tl(p.rent)} />
@@ -426,6 +428,7 @@ export function PropDetail({ pid, sub = 'ozet' }: { pid: string; sub?: string })
           {isOwnerOf(p.id) ? <View style={{ marginTop: 8 }}><Button kind="ghost" block title={t('Bilgileri düzenle')} onPress={() => open('ev-duzenle', { pid: p.id })} /></View> : null}
         </Card>
         <AgendaSection p={p} />
+        {LIVE ? <PastTenants p={p} /> : null}
       </Stack>
     );
   } else if (sub === 'odeme') body = <SecPay p={p} />;
