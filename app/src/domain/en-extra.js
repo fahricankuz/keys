@@ -2093,6 +2093,16 @@ export const EN_EXTRA = {
   "Site, AVM ve depo": "Building, mall and storage",
   "Tahakkuklar ve ödemeler": "Charges and payments",
   "Yalnız bu kiracıyı çıkar": "Remove only this tenant",
+  // Arşivi indir
+  "{n} dosya indirilemedi; listesi ZIP içinde.": "{n} files could not be downloaded; the list is inside the ZIP.",
+  "anahtar arşivi": "anahtar archive",
+  "Arşiv hazır": "Archive ready",
+  "Arşiv indirilemedi": "Archive could not be downloaded",
+  "Arşivi indir": "Download archive",
+  "Dosyalar \"dosyalar\" klasöründe, ödeme listesi Excel dosyasında. Bu sayfayı tarayıcıdan PDF olarak kaydedebilirsin.": "Files are in the \"dosyalar\" folder and the payment list is in the Excel file. You can save this page as a PDF from your browser.",
+  "Mesaj eki": "Message attachment",
+  "Özet, ödeme listesi ve bütün dosyalar tek ZIP dosyasında.": "Summary, payment list and all files in a single ZIP file.",
+  "Tahakkuklar": "Charges",
   // Kiracılık dönemi: belgenin kapsamı
   "Mülke ait · tüm kiracılar görür": "Property document · all tenants see it",
   "Bu kiracılık dönemine ait": "Belongs to this tenancy",
