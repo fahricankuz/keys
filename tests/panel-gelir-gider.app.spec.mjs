@@ -57,7 +57,7 @@ test('gider: dolar gider o günün kuruyla TL, düzenle ve sil; Gelir’de net; 
   await page.getByLabel('Tutar').fill('25');
   await page.getByRole('button', { name: '$', exact: true }).click();
   await page.getByRole('button', { name: 'KDV hariç' }).click();
-  await page.getByLabel('Başlangıç (YYYY-AA-GG)').fill(month + '-01');
+  await page.getByLabel('Başlangıç', { exact: true }).fill(month + '-01');
   await page.getByRole('button', { name: 'Gideri ekle' }).click();
   await expect(page.getByText('Gider kaydedildi.')).toBeVisible();
   await expect(page.getByText('₺1.260').first()).toBeVisible();                    // 25 × 42 × 1,20

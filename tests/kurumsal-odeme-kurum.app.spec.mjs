@@ -44,7 +44,7 @@ test('yönetici kurumdan ödeme ister; müşteri kartı görür, dekont yükler;
   await expect(page.getByLabel('Tutar (₺)')).toHaveValue('500');
   await expect(page.getByLabel('Birim sayısı')).toHaveValue('12');
   await page.getByLabel('Dönem (YYYY-AA)').fill('2026-12');
-  await page.getByLabel('Son ödeme (YYYY-AA-GG)').fill('2026-12-10');
+  await page.getByLabel('Son ödeme', { exact: true }).fill('2026-12-10');
   await page.getByRole('button', { name: 'İsteği gönder' }).click();
   await expect(page.getByText(/e-postayla gönderildi \(KOD234\)/)).toBeVisible();
   let d = await db(page);
