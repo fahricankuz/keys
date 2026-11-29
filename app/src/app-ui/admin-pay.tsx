@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { Linking, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { t, locale } from '../domain/i18n';
-import { humanError } from '../domain/admin';
+import { humanError, previewUrl } from '../domain/admin';
+import { adminOrgs } from '../domain/org';
 import { deletePayAccount, ibanOk, ibanShow, loadCorpPayments, loadPayAccounts, paySet, payWa, posStatus, savePayAccount } from '../domain/admin-pay';
 import { planLabel } from '../domain/plans';
 import { tl } from '../domain/util';
@@ -69,8 +70,10 @@ export function PaySettings() {
   const [edit, setEdit] = useState<any>(null);
   const [f, setF] = useState('pending');
   const [err, setErr] = useState<string | null>(null);
+  const [orgName, setOrgName] = useState<Record<string, string>>({});
   const load = async () => {
     try { setAcc(await loadPayAccounts()); setPays(await loadCorpPayments()); setErr(null); } catch (e) { setErr(humanError(e)); }
+    adminOrgs().then((l: any[]) => setOrgName(Object.fromEntries(l.map((o) => [o.id, o.name])))).catch(() => {});
   };
   useEffect(() => { load(); posStatus().then(setPos); }, []);
   const act = async (fn: () => Promise<any>) => { try { await fn(); load(); } catch (e) { setErr(humanError(e)); } };
@@ -113,7 +116,15 @@ export function PaySettings() {
               <Text v="small" style={{ fontWeight: '700' }}>{p.ref} · {tl(p.amount)}</Text>
               <Chip tone={p.status === 'paid' ? 'ok' : p.status === 'cancelled' ? 'neutral' : 'warn'} label={p.status === 'paid' ? t('Ödendi') : p.status === 'cancelled' ? t('İptal') : t('Bekliyor')} />
             </Row>
-            <Muted>{[p.method === 'havale' ? t('Havale/EFT') : t('Sanal POS'), planLabel(p.plan), t('{n} mülk', { n: p.units }), day(p.created_at), p.paid_at ? t('ödendi {d}', { d: day(p.paid_at) }) : ''].filter(Boolean).join(' · ')}</Muted>
+            <Muted>{[p.method === 'havale' ? t('Havale/EFT') : t('Sanal POS'), planLabel(p.plan), t('{n} mülk', { n: p.units }), p.org_id ? (orgName[p.org_id] || t('Kurum')) : '',
+              p.period ? t('Dönem {p}', { p: String(p.period).slice(0, 7) }) : '', p.due_on ? t('son ödeme {d}', { d: day(p.due_on) }) : '', p.auto ? t('otomatik') : '',
+              day(p.created_at), p.paid_at ? t('ödendi {d}', { d: day(p.paid_at) }) : ''].filter(Boolean).join(' · ')}</Muted>
+            {p.receipt?.path ? (
+              <Row wrap>
+                <Button kind="ghost" title={t('Dekontu gör')} onPress={() => previewUrl(p.receipt.path).then((u) => u && Linking.openURL(u)).catch(() => {})} />
+                <Muted>{p.receipt.name}</Muted>
+              </Row>
+            ) : null}
             {p.status === 'pending' ? (
               <Row wrap>
                 <Button kind="ghost" title={t('Ödeme alındı')} onPress={() => act(() => paySet(p.id, 'paid'))} />

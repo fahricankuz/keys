@@ -61,3 +61,21 @@ export function payText(r, amount){
         amount: tl(amount), bank: a.bank || '', holder: a.holder || '', iban: ibanShow(a.iban), ref: r.ref });
 }
 export const payWa = (r, amount) => waLink(r.phone || '', payText(r, amount));
+
+/** Kurumlar → "Ödeme iste" (migration kurumsal_odeme_kurum). p: {method, amount, period: 'YYYY-MM', due_on?, units?, sector?, account_id?, why?}
+    → {id, ref, code, email, phone, name, account}. İstek kurumun master yöneticisine gider; açıklama kodu kurumun kalıcı kodudur. */
+export async function orgPayRequest(oid, p){
+  const c = await client();
+  return must(await c.rpc('admin_org_pay_request', { oid, p }));
+}
+/** Kurumun aylık otomatik ödeme isteği (her ayın 1'i). */
+export async function orgAutoPay(oid, on){
+  const c = await client();
+  must(await c.rpc('admin_org_auto_pay', { oid, on_: !!on }));
+}
+/** Bu ay ("YYYY-AA") ve ayın 10'u (son ödeme önerisi). */
+export function payPeriodNow(d = new Date()){
+  const p = (n) => String(n).padStart(2, '0');
+  const period = d.getFullYear() + '-' + p(d.getMonth() + 1);
+  return { period, due: period + '-10' };
+}

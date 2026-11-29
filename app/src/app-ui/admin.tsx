@@ -24,7 +24,8 @@ import { useMoney } from './admin-money';
 import { StatusPill } from './admin-table';
 import { AdminMoneyProvider, CurrencyNote, CurrencyPick } from './admin-money';
 import { MailComposer } from './admin-mail';
-import { OrgDraft, Orgs, sectorFromRole } from './admin-orgs';
+import { OrgDraft, Orgs, lastPayLine, sectorFromRole } from './admin-orgs';
+import { adminOrgs } from '../domain/org';
 import { PaySettings } from './admin-pay';
 import { Announcements } from './admin-announce';
 import { AddProperty } from './admin-property';
@@ -56,6 +57,8 @@ export default function AdminPanel() {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [orgDraft, setOrgDraft] = useState<OrgDraft | null>(null);
+  const [orgFocus, setOrgFocus] = useState<string | null>(null);
+  useEffect(() => { if (tab !== 'orgs') setOrgFocus(null); }, [tab]);
   const [legalOpen, setLegalOpen] = useState(0);
   const [reportsOpen, setReportsOpen] = useState(0);
   useEffect(() => { adminReports().then((d) => setReportsOpen(d.filter((r: any) => r.status === 'open').length)).catch(() => {}); }, []);
@@ -111,11 +114,11 @@ export default function AdminPanel() {
             {tab === 'revenue' && <Revenue />}
             {tab === 'costs' && <Costs />}
             {tab === 'crm' && <Crm seed={crmSeed} clearSeed={() => setCrmSeed(null)} />}
-            {tab === 'accounts' && <Accounts d={data} reload={load} onOrg={(dr) => { setOrgDraft(dr); setTab('orgs'); }} />}
+            {tab === 'accounts' && <Accounts d={data} reload={load} onOrg={(dr) => { setOrgDraft(dr); setTab('orgs'); }} openOrg={(id) => { setOrgFocus(id); setTab('orgs'); }} />}
             {tab === 'health' && <Health d={data} />}
             {tab === 'billing' && <PaySettings />}
             {tab === 'announce' && <Announcements />}
-            {tab === 'orgs' && <Orgs draft={orgDraft} clearDraft={() => setOrgDraft(null)} />}
+            {tab === 'orgs' && <Orgs draft={orgDraft} clearDraft={() => setOrgDraft(null)} focus={orgFocus} clearFocus={() => setOrgFocus(null)} />}
             {tab === 'support' && <Support onCrm={(r: any) => { setCrmSeed(leadFromRequest(r)); setTab('crm'); }} onConvert={(r: any) => {
               setOrgDraft({ name: r.company || r.name, sector: sectorFromRole(r.details?.role), units: r.units, lead_id: r.id, email: r.email,
                 note: [r.name, r.email, r.phone].filter(Boolean).join(' · ') });
@@ -442,8 +445,15 @@ function Tag({ label, tone = 'neutral', warn }: { label: string; tone?: 'neutral
 const DAY = 86400000;
 type Sub = any;
 
-/** Satırdaki durum etiketi: mülk sahibinde paket / deneme, kiracıda bağlı olduğu mülk. */
-function statusOf(u: any, s: Sub | undefined, homes: any[]): [string, 'ok' | 'warn' | 'bad' | 'neutral' | 'accent'][] {
+/** Kurum yöneticisi / ekip üyesi rolünün kısa etiketi ("Mimar Sinan Sitesi · Master yönetici"); yoksa null. */
+function staffLabel(roles: any[] | undefined): string | null {
+  const o = (roles || []).find((x) => x.k === 'org');
+  if (o) return [o.org, o.master ? t('Master yönetici') : o.role || (o.sector === 'site' ? t('Site yöneticisi') : t('Kurum üyesi'))].filter(Boolean).join(' · ');
+  return (roles || []).some((x) => x.k === 'team') ? t('Ekip üyesi') : null;
+}
+
+/** Satırdaki durum etiketi: mülk sahibinde paket / deneme, kiracıda bağlı olduğu mülk, kurum yöneticisi ve ekipte kurum ve rol. */
+function statusOf(u: any, s: Sub | undefined, homes: any[], roles?: any[]): [string, 'ok' | 'warn' | 'bad' | 'neutral' | 'accent'][] {
   const out: [string, 'ok' | 'warn' | 'bad' | 'neutral' | 'accent'][] = [];
   if (u.is_admin) out.push([t('Yönetici'), 'accent']);
   else if (u.role === 'landlord') {
@@ -453,7 +463,10 @@ function statusOf(u: any, s: Sub | undefined, homes: any[]): [string, 'ok' | 'wa
       out.push([t('Deneme · {n} gün kaldı', { n: left }), 'warn']);
     } else out.push([t('Erişim yok'), 'neutral']);
     if (s?.billing_issue) out.push([t('Ödeme sorunu'), 'bad']);
-  } else out.push(homes.length ? [t('{p} mülküne bağlı', { p: homes[0].prop }), 'ok'] : [t('Mülke bağlanmadı'), 'warn']);
+  } else {
+    const staff = staffLabel(roles);
+    out.push(homes.length ? [t('{p} mülküne bağlı', { p: homes[0].prop }), 'ok'] : staff ? [staff, 'neutral'] : [t('Mülke bağlanmadı'), 'warn']);
+  }
   if (u.banned) out.push([t('Askıda'), 'bad']);
   return out;
 }
@@ -468,7 +481,7 @@ function Box({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function AccountRow({ u, s, land, homes, roles, open, onToggle, reload, onOrg }: { u: any; s?: Sub; land?: any; homes: any[]; roles: any[]; open: boolean; onToggle: () => void; reload: () => void; onOrg?: (d: OrgDraft) => void }) {
+function AccountRow({ u, s, land, homes, roles, orgs, open, onToggle, reload, onOrg, openOrg }: { u: any; s?: Sub; land?: any; homes: any[]; roles: any[]; orgs?: any[] | null; open: boolean; onToggle: () => void; reload: () => void; onOrg?: (d: OrgDraft) => void; openOrg?: (id: string) => void }) {
   const c = useColors();
   const { phone } = useBreakpoint();
   const name = u.name || u.email || '—';
@@ -482,10 +495,12 @@ function AccountRow({ u, s, land, homes, roles, open, onToggle, reload, onOrg }:
       {rt.length > max ? <Tag label={'+' + (rt.length - max)} tone="neutral" /> : null}
     </View>
   );
-  const tags = statusOf(u, s, homes);
+  const tags = statusOf(u, s, homes, roles);
+  const staff = staffLabel(roles);
+  const orgRoles = (roles || []).filter((x) => x.k === 'org' && x.org_id);
   const counts = u.role === 'landlord'
     ? t('{a} mülk · {b} kiracı', { a: land?.props.length ?? s?.units ?? 0, b: land?.tenantCount ?? s?.tenants ?? 0 })
-    : homes.length ? t('{n} kiracısı', { n: homes[0].landlord }) : u.is_admin ? '' : t('Davet kodunu girmedi');
+    : homes.length ? t('{n} kiracısı', { n: homes[0].landlord }) : u.is_admin ? '' : staff || t('Davet kodunu girmedi');
   return (
     <View style={{ borderTopWidth: 1, borderTopColor: c.line, backgroundColor: open ? c.tile : 'transparent' }}>
       <PressScale onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={name + ', ' + role + ', ' + tags.map((x) => x[0]).join(', ')} scaleTo={0.997}
@@ -552,12 +567,26 @@ function AccountRow({ u, s, land, homes, roles, open, onToggle, reload, onOrg }:
               )) : <Muted>{t('Henüz mülk eklemedi.')}</Muted>}
               <AddForUser u={u} />
             </Box>
-          ) : u.is_admin ? null : (
+          ) : u.is_admin || (staff && !homes.length) ? null : (
             <Box title={t('Bağlı olduğu mülkler')}>
               {homes.length ? homes.map((h) => <Muted key={h.pid}>• {h.prop} · {t('Mülk sahibi')}: {h.landlord}</Muted>)
                 : <Muted>{t('Kayıt oldu ama davet kodunu girmedi.')}</Muted>}
             </Box>
           )}
+          {orgRoles.map((r: any) => {
+            // Kurum kutusu: yalnız bilgi; ödeme Kurumlar sayfasından istenir ("Kurumda aç").
+            const o = (orgs || []).find((x) => x.id === r.org_id);
+            return (
+              <Box key={r.org_id} title={t('Kurum')}>
+                <Text v="small" style={{ fontFamily: fonts.bodyXBold }}>{r.org} · {r.master ? t('Master yönetici') : r.role || t('Kurum üyesi')}</Text>
+                {o ? <>
+                  <Muted>{[t('Sözleşme'), o.units ? t('{n} birim', { n: o.units }) : '', o.contract_until ? t('bitiş {d}', { d: day(o.contract_until) }) : t('bitiş yok')].filter(Boolean).join(' · ')}</Muted>
+                  <Muted>{lastPayLine(o.last_pay)}</Muted>
+                </> : orgs ? null : <Muted>…</Muted>}
+                {openOrg ? <Button kind="ghost" title={t('Kurumda aç')} onPress={() => openOrg(r.org_id)} style={{ alignSelf: 'flex-start' }} /> : null}
+              </Box>
+            );
+          })}
           <Box title={t('Hesap')}>
             <Muted>{[t('Kayıt') + ' ' + day(u.created_at), u.phone ? t('Telefon') + ' ' + u.phone : ''].filter(Boolean).join(' · ')}</Muted>
             {u.email && !u.is_admin ? (mail
@@ -574,13 +603,17 @@ function AccountRow({ u, s, land, homes, roles, open, onToggle, reload, onOrg }:
 }
 
 /** Abonelikler, Kullanıcılar ve Bağlantılar tek bölümde: üstte sayılar (dokununca süzer), arama, rol; satır açılınca paket, mülkler ve hesap. */
-function Accounts({ d, reload, onOrg }: { d: Data; reload: () => void; onOrg?: (d: OrgDraft) => void }) {
+function Accounts({ d, reload, onOrg, openOrg }: { d: Data; reload: () => void; onOrg?: (d: OrgDraft) => void; openOrg?: (id: string) => void }) {
   const c = useColors();
   const { phone } = useBreakpoint();
   const [subs, setSubs] = useState<Sub[] | null>(null);
   const [subErr, setSubErr] = useState<string | null>(null);
   const [roles, setRoles] = useState<Record<string, any[]>>({});
-  const loadSubs = useCallback(() => { loadSubscriptions().then(setSubs).catch((e) => setSubErr(humanError(e))); loadUserRoles().then(setRoles).catch(() => {}); }, []);
+  const [orgs, setOrgs] = useState<any[] | null>(null);
+  const loadSubs = useCallback(() => {
+    loadSubscriptions().then(setSubs).catch((e) => setSubErr(humanError(e))); loadUserRoles().then(setRoles).catch(() => {});
+    adminOrgs().then(setOrgs).catch(() => setOrgs([]));
+  }, []);
   useEffect(() => { loadSubs(); }, [loadSubs]);
   const all = useCallback(async () => { loadSubs(); await reload(); }, [loadSubs, reload]);
   const [q, setQ] = useState('');
@@ -651,7 +684,7 @@ function Accounts({ d, reload, onOrg }: { d: Data; reload: () => void; onOrg?: (
           ) : null}
           <Shown list={list} step={50} render={(u: any) => (
             <AccountRow key={u.id} u={u} s={subBy[u.id]} land={landBy[u.id]} homes={homesBy[u.id] || []} roles={roles[u.id] || []} open={open === u.id}
-              onToggle={() => setOpen(open === u.id ? null : u.id)} reload={all} onOrg={onOrg} />
+              onToggle={() => setOpen(open === u.id ? null : u.id)} reload={all} onOrg={onOrg} orgs={orgs} openOrg={openOrg} />
           )} />
         </Card>
       ) : <Empty>{t('Eşleşen hesap yok.')}</Empty>}
