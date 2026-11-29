@@ -153,6 +153,6 @@ test('site haritası: yasal sayfalar sondaki eğik çizgiyle, tekrarsız; harita
   expect(locs).toContain('https://anahtar.io/destek/');
   // blog/build.mjs sitemap(): yalnızca blog, hesaplayıcı, kurumsal ve çözüm satırlarını yeniden üretir; diğerlerini olduğu gibi tutar.
   const gen = read('app/scripts/blog/build.mjs');
-  expect(gen).toContain("!l.includes('/blog/') && !/\\/(kira-artis-hesaplama|kurumsal|cozumler)/.test(l)");
-  for (const s of SAYFALAR) expect(`  <url><loc>https://anahtar.io/${s}/</loc></url>`).not.toMatch(/\/blog\/|\/(kira-artis-hesaplama|kurumsal|cozumler)/);
+  expect(gen).toContain("!l.includes('/blog/') && !/\\/(kira-artis-hesaplama|depozito-hesaplama|kurumsal|cozumler)/.test(l)");
+  for (const s of SAYFALAR) expect(`  <url><loc>https://anahtar.io/${s}/</loc></url>`).not.toMatch(/\/blog\/|\/(kira-artis-hesaplama|depozito-hesaplama|kurumsal|cozumler)/);
 });

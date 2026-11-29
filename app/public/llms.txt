@@ -6,6 +6,7 @@
 - [Ana sayfa](https://anahtar.io/): ürün özeti
 - [Çözümler](https://anahtar.io/cozumler/): Mülk sahibi, Kiracı, Emlak ofisi, Site yönetimi, AVM, GYO, Depo ve lojistik, Aile ofisi
 - [Kira artış oranı hesaplama](https://anahtar.io/kira-artis-hesaplama/): TÜİK 12 aylık ortalama TÜFE ile yasal zam tavanı
+- [Depozito iade hesaplama](https://anahtar.io/depozito-hesaplama/): kira adedine göre güncel depozito, faiz ve kesintiler
 - [Kurumsal paket](https://anahtar.io/kurumsal/)
 - [Destek merkezi](https://anahtar.io/destek/)
 
