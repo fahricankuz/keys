@@ -60,6 +60,7 @@ export const EN_PAKET = {
   'Net getiri, yıllık rapor ve Excel çıktısı': 'Net yield, annual report and Excel export',
   'Vergi tahmini ve stopaj takibi': 'Tax estimate and withholding tracking',
   'SMS hatırlatmaları': 'SMS reminders',
+  'Banka ekstresinden otomatik eşleştirme': 'Automatic matching from bank statements',
   'Sözleşmenize göre sınırsız mülk ve ekip': 'Unlimited properties and team per your contract',
   'Kurum hesabı, master yönetici, özel roller': 'Organization account, master admin, custom roles',
   'Site yönetimi, ticari portföy modülleri': 'Building management and commercial portfolio modules',
