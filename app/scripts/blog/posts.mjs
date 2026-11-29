@@ -91,7 +91,7 @@ export const POSTS = [
     h1: 'Depozito kuralları: ne kadar alınır, nasıl iade edilir?',
     description: 'Kira depozitosu en fazla kaç aylık kira olabilir, bankada nasıl tutulur, ne zaman iade edilir? Anlaşmazlığı önleyen kontrol listesiyle.',
     category: 'hukuk', keywords: ['depozito', 'kira depozitosu iadesi', 'güvence bedeli', 'TBK 342', 'depozito kesintisi'],
-    date: '2026-09-01', updated: '2026-10-27',
+    date: '2026-09-01', updated: '2026-11-29',
     summary: 'Depozitonun üst sınırı, bankada tutulması, iade süreci ve anlaşmazlıkları önlemenin yolları.',
     body: `
 <p>Depozito (güvence bedeli), kira sonunda ödenmemiş kira ya da mülkteki hasar için mülk sahibini güvenceye alır. Kuralları Türk Borçlar Kanunu'nun 342. maddesinde yer alır ve konut ile çatılı işyeri kiralarında uygulanır.</p>
@@ -102,6 +102,8 @@ export const POSTS = [
 <p>Uygulamada depozitonun doğrudan mülk sahibine verildiği de sık görülür. Bu durumda tutarı ve iade koşullarını sözleşmeye yazmak, ödemeyi de açıklamalı banka transferiyle yapmak ispat açısından önemlidir.</p>
 <h2 id="iade">İade ne zaman?</h2>
 <p>Kira sözleşmesi bittikten sonra <strong>üç ay içinde</strong> mülk sahibi kiracıya karşı dava açmamış ya da icra takibi başlatmamışsa banka, kiracının isteği üzerine güvenceyi iade eder.</p>
+<h2 id="tutar">İade tutarı güncellenir mi?</h2>
+<p>Uygulamada depozito çoğunlukla "kira adedi" olarak verilir (örneğin 2 kira). Yargıtay 6. Hukuk Dairesi'nin 2014/2287 E., 2014/4118 K. sayılı kararına göre girişte depozitonun kiraya oranı bulunur ve sözleşmenin bittiği tarihteki kiraya uygulanır; kiracı güncel kiranın aynı katını geri alır. Sözleşmede depozitonun <strong>aynen iade</strong> edileceği ya da fazlasının istenemeyeceği açıkça yazıyorsa alınan tutar iade edilir (Yargıtay 3. HD, 2021/5500 E., 2021/10204 K.). Kendi tutarını <a href="/depozito-hesaplama">depozito iade hesaplayıcısıyla</a> hesaplayabilirsin.</p>
 <h2 id="kesinti">Hangi durumlarda kesinti yapılabilir?</h2>
 <ul><li>Ödenmemiş kira, aidat ya da fatura borcu</li><li>Normal kullanımı aşan hasar (kırık kapı, yanık parke gibi)</li><li>Sözleşmede kiracıya ait olduğu yazan, yapılmamış bakım</li></ul>
 <p>Duvardaki küçük çivi izleri, güneşten solan perde gibi <strong>olağan kullanımdan doğan yıpranma</strong> kesinti nedeni değildir.</p>

@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { S, ui, STEPS, CONDITIONS, docCatsFor, isCommercial, save } from '../domain/state';
 import { host } from '../domain/host';
 import { setDocGeneral } from '../domain/tenancy';
+import { MoneyField } from './forms';
 import { finishTenancy } from './tenancy';
 import { estimate, stopajRate } from '../domain/tax';
 import {
@@ -755,7 +756,9 @@ export function SecMoveOut({ p }: { p: any }) {
     <Stack>
       <Hero gap={10}>
         <Label onDark>{t('Depozito hesabı')}{mo.date ? ' ' + t('· çıkış') + ' ' + fmtFull(parse(mo.date)) : ''}</Label>
-        <KV onDark k={t('Depozito')} v={tl(sm.deposit)} />
+        <KV onDark k={t('Alınan depozito')} v={tl(sm.deposit)} />
+        {sm.method === 'oran' && sm.base !== sm.deposit ? <KV onDark k={t('Güncel depozito ({n} kira × {r})', { n: String(sm.months).replace('.', ','), r: tl(sm.rentNow) })} v={tl(sm.base)} /> : null}
+        {sm.interest ? <KV onDark k={t('Banka faizi')} v={'+ ' + tl(sm.interest)} /> : null}
         <KV onDark k={t('Kesintiler')} v={'− ' + tl(sm.deducted)} />
         <Row between align="flex-end">
           <View><Muted onDark>{t('İade edilecek')}</Muted><BigRoll onDark value={sm.refund} /></View>
@@ -763,6 +766,7 @@ export function SecMoveOut({ p }: { p: any }) {
         </Row>
         {sm.extra ? <Note warn>{t('Kesintiler depozitoyu')} {tl(sm.extra)} {t('aşıyor; bu tutar kiracıdan ayrıca talep edilir.')}</Note> : null}
       </Hero>
+      {!sm.letter ? <DepositMethod p={p} sm={sm} editable={!locked && owner} /> : null}
       {p.depositKind === 'Teminat mektubu' ? <Note>{t('Depozito teminat mektubuyla verildi. Kesintiler mektuptan tahsil edilebilir; iade, mektubun kiracıya geri verilmesidir.')}</Note> : null}
       <H2>{areaWords(p).compare}</H2>
       {mo.rooms.map((r: any, i: number) => {
@@ -826,6 +830,34 @@ export function SecMoveOut({ p }: { p: any }) {
       </Card>
       {mo.refunded ? null : <LegalLink pid={p.id} topic="depozito" text={ui.role === 'tenant' ? t('Depozito iade edilmedi mi ya da kesintilere itirazın mı var?') : t('Kesintiler ya da hasar konusunda anlaşamadınız mı?')} />}
     </Stack>
+  );
+}
+
+/** Depozito hesap yöntemi (domain/deposit.js): kira adedi (varsayılan) ya da aynen iade; girişteki kira ve banka faizi.
+    Yalnız mülk sahibi değiştirir; değişince iki tarafın onayı sıfırlanır. Kiracı seçili yöntemi ve dayanağını görür. */
+function DepositMethod({ p, sm, editable }: { p: any; sm: any; editable: boolean }) {
+  const c = useColors();
+  const mo = p.moveOut;
+  const [rent, setRent] = useState(String(sm.rentStart || ''));
+  const [interest, setInterest] = useState(mo.interest ? String(mo.interest) : '');
+  const oran = sm.method === 'oran';
+  return (
+    <Card gap={10}>
+      <H2>{t('Depozito nasıl iade edilir?')}</H2>
+      {editable ? <Seg value={mo.method || 'aynen'} onChange={(v) => act('setDeposit', { pid: p.id, method: v })}
+        options={[['oran', t('Kira adedi (güncel kira)')], ['aynen', t('Alınan tutar (aynen)')]]} /> : <Text v="small" style={{ fontFamily: fonts.bodyBold }}>{oran ? t('Kira adedi (güncel kira)') : t('Alınan tutar (aynen)')}</Text>}
+      <Muted>{oran
+        ? t('Girişte depozito kiranın {n} katıydı; çıkışta güncel kiranın {n} katı iade edilir (Yargıtay 6. HD, 2014/2287 E., 2014/4118 K.).', { n: String(sm.months).replace('.', ',') })
+        : t('Alınan tutar iade edilir. Sözleşmede "aynen iade" ya da "fazlası istenemez" maddesi varsa bu seçilir (Yargıtay 3. HD, 2021/5500 E., 2021/10204 K.).')}</Muted>
+      {editable ? (
+        <Row gap={10} wrap align="flex-end">
+          <View style={{ flexGrow: 1, flexBasis: 150 }}><MoneyField label={t('Girişteki kira (₺)')} value={rent} onChange={(x) => { setRent(x); act('setDeposit', { pid: p.id, rentStart: x }); }} /></View>
+          <View style={{ flexGrow: 1, flexBasis: 150 }}><MoneyField label={t('Banka faizi (₺, varsa)')} value={interest} onChange={(x) => { setInterest(x); act('setDeposit', { pid: p.id, interest: x }); }} /></View>
+        </Row>
+      ) : null}
+      {sm.overCap ? <Note warn>{t('Depozito 3 aylık kirayı ({cap}) aşıyor. Kanuna göre en fazla 3 aylık kira alınabilir (TBK 342); aşan kısım kiracıya iade edilmelidir.', { cap: tl(sm.capAmount) })}</Note> : null}
+      <Text v="small" color={c.muted}>{t('Bilgilendirme amaçlıdır; kesin durum için sözleşmene ve bir hukukçuya danış.')}</Text>
+    </Card>
   );
 }
 

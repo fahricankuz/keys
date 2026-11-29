@@ -2,6 +2,7 @@
    kaydeder; ekran güncellemesini state.js'in abonelik mekanizması yapar. */
 
 import { Platform } from 'react-native';
+import { rentAtStart } from './deposit.js';
 import { S, ui, save, reset as resetState, replaceState, setTheme, VERSION, STEPS, AREA_TEMPLATES, TENANT_KINDS } from './state.js';
 import {
   P as propById, ST, period, remaining, rentAt, expectedAt, normalize, tenantsLabel, meTenant, senderName, unpaid, moveOutSummary, yearNumbers, payMap, dueOf
@@ -46,7 +47,7 @@ const ask = o => host.ask(o);
 /** Mülk sahibinin kayıt değiştiren işlemleri (abonelik yoksa kapalı). */
 const WRITE_ACTS = new Set(['advance','rewind','decide','okCost','approvePay','nudge','sendRenewal','cancelRenewal',
   'removeDoc','removeRoom','removeShot','approveInspect','nudgeInspect','removeProp','removeTenant','chooseQuote','removeQuote',
-  'removeExpense','addUnpaidDeduction','removeDeduction','removeExitShot','approveMoveOut','cancelMoveOut',
+  'removeExpense','addUnpaidDeduction','removeDeduction','setDeposit','removeExitShot','approveMoveOut','cancelMoveOut',
   'setCost','setRoomNote','setExitNote','setExitCond','addExitPhotos','addRoomPhotos','closeReq','acceptRenewal']);
 const OPEN_FORMS = new Set(['msg']);
 
@@ -564,6 +565,16 @@ export const A = {
     resetMoveOutApprovals(p);
     save();
   },
+  /** Depozito hesabı (yöntem, girişteki kira, banka faizi): yalnız mülk sahibi, onaylar sıfırlanır. d: { pid, method?, rentStart?, interest? }. */
+  setDeposit: d => {
+    const p = P(d.pid);
+    if (!p || !p.moveOut) return;
+    if (d.method === 'oran' || d.method === 'aynen') p.moveOut.method = d.method;
+    if (d.rentStart !== undefined) p.moveOut.rentStart = Math.max(0, Number(d.rentStart) || 0) || null;
+    if (d.interest !== undefined) p.moveOut.interest = Math.max(0, Number(d.interest) || 0);
+    resetMoveOutApprovals(p);
+    save();
+  },
   removeDeduction: d => {
     const p = P(d.pid);
     p.moveOut.deductions = p.moveOut.deductions.filter(x => x.id !== d.id);
@@ -616,7 +627,10 @@ export const A = {
           ('\n    '+t('Çıkış:')+' ')+(r.note || t('not yok'))+' · '+t('{n} fotoğraf', { n:(r.shots || []).length });
       }).join('\n') +
       ('\n\n'+t('KESİNTİLER')+'\n') + (mo.deductions.length ? mo.deductions.map(x => '- '+x.label+': '+tl(x.amount)+(x.note ? ' ('+x.note+')' : '')).join('\n') : '- yok') +
-      ('\n\n'+t('Depozito:')+' ')+tl(sm.deposit)+('\n'+t('Kesinti toplamı:')+' ')+tl(sm.deducted)+('\n'+t('İade:')+' ')+tl(sm.refund) +
+      ('\n\n'+t('Depozito:')+' ')+tl(sm.deposit) +
+      (sm.method === 'oran' && sm.base !== sm.deposit ? ('\n'+t('Güncel depozito ({n} kira × {r}):', { n:String(sm.months).replace('.', ','), r:tl(sm.rentNow) })+' ')+tl(sm.base) : '') +
+      (sm.interest ? ('\n'+t('Banka faizi:')+' ')+tl(sm.interest) : '') +
+      ('\n'+t('Kesinti toplamı:')+' ')+tl(sm.deducted)+('\n'+t('İade:')+' ')+tl(sm.refund) +
       (sm.extra ? ('\n'+t('Kiracıdan ayrıca talep:')+' ')+tl(sm.extra) : '') +
       ('\n\n'+t('Kiracı onayı:')+' ')+(mo.tenantOk ? t('var') : t('yok'))+('\n'+t('Mülk sahibi onayı:')+' ')+(mo.landlordOk ? t('var') : t('yok')) +
       (mo.refunded ? ('\n'+t('İade yapıldı:')+' ')+tl(mo.refunded.amount)+' · '+fmtFull(parse(mo.refunded.date)) : '');
@@ -884,7 +898,9 @@ export async function submit(type, v){
     p.moveOut = {
       started: Date.now(), date: String(fd.get('date')),
       rooms: p.inspect.rooms.map(r => ({ n:r.n, note:'', shots:[], condition:'' })),
-      deductions: [], tenantOk:false, landlordOk:false, refunded:null
+      deductions: [], tenantOk:false, landlordOk:false, refunded:null,
+      // Depozito hesabı (domain/deposit.js): yeni çıkışlar kira adedi yöntemiyle başlar; girişteki kira kira geçmişinden.
+      method: 'oran', rentStart: rentAtStart(p), interest: 0
     };
     sysMsg(p, 'moveout_started', (t('Çıkış süreci başlatıldı ·')+' ')+fmtFull(parse(p.moveOut.date)));
     save(); host.closeSheet();

@@ -44,6 +44,10 @@
     "title": "Kira Artış Oranı Hesaplama 2026: Yasal Zam Tavanı | anahtar",
     "desc": "Kira artış oranı hesaplama: TÜİK 12 aylık ortalama TÜFE ile yasal zam tavanını ve yeni kira bedelini saniyeler içinde hesapla. Konut ve işyeri için ücretsiz."
   },
+  "depozito-hesaplama": {
+    "title": "Depozito İade Hesaplama: Kira Adedine Göre Güncel Tutar | anahtar",
+    "desc": "Depozito iade hesaplama: girişte kaç kira verildiyse çıkışta güncel kiranın o katı. Banka faizi, kesintiler ve 3 aylık kira sınırı (TBK 342) dahil, ücretsiz."
+  },
   "cozumler": {
     "title": "Kira Yönetimi Çözümleri: Mülk Sahibi, Emlak Ofisi | anahtar",
     "desc": "Tek daireden yüzlerce mülklük portföye: mülk sahibi, kiracı, emlak ofisi, site yönetimi, AVM, GYO, depo ve aile ofisi için anahtar."
