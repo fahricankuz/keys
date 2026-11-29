@@ -11,7 +11,7 @@ const TABLES = ['profiles','properties','property_shared','memberships','invites
                 'organizations','org_roles','org_members','org_invites',
                 'site_units','site_residents','site_charges','site_expenses','site_announcements','site_requests','site_budgets','site_turnovers','site_rent_changes','site_auto','site_meetings','site_meeting_replies','site_polls','site_votes','site_documents','site_investor_notes','mail_outbox','site_cash','site_recurring_expenses',
                 'site_projects','site_project_updates','site_request_messages','site_project_costs','site_contracts','site_bank_txns','rent_bank_txns',
-                'app_config','fx_rates','legal_requests','legal_notes','client_errors','function_logs','content_reports','user_blocks','customer_contacts','rent_certificates','admin_costs','admin_revenue_months','crm_leads','crm_notes','admin_emails','pay_accounts','corp_payments','mail_outbox','announcements','announcement_recipients'];
+                'app_config','fx_rates','legal_requests','legal_notes','client_errors','function_logs','content_reports','user_blocks','customer_contacts','rent_certificates','admin_costs','admin_revenue_months','crm_leads','crm_notes','admin_emails','pay_accounts','corp_payments','mail_outbox','announcements','announcement_recipients','corp_bank_txns'];
 
 /** Açıklama kodu (migration havale_bilgileri → gen_pay_code): 6 karakter, karışan harf/rakam yok. */
 const payCode = () => Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
@@ -1174,6 +1174,22 @@ export function createClient(url, key, opts){
         if (!String(args.path || '').startsWith('odeme-' + me + '/')) return { data:null, error:{ message:'Geçersiz dosya', code:'22023' } };
         r.receipt = { path:args.path, name:args.name || 'Dekont', at:now() }; persist(db);
         return { data:null, error:null };
+      }
+      // migration kurumsal_ekstre_paket: ekstreden kurum ödemesi (aynı hareket bir kez).
+      if (name === 'admin_corp_bank_apply'){
+        if (!isAdmin(db, me)) return { data:null, error:{ message:'Yönetici yetkisi gerekli', code:'42501' } };
+        const T = db.tables; T.corp_bank_txns = T.corp_bank_txns || [];
+        const r = (T.corp_payments || []).find(x => x.id === args.pid);
+        if (!r) return { data:null, error:{ message:'Ödeme bulunamadı', code:'P0002' } };
+        if (r.status !== 'pending') return { data:null, error:{ message:'Bu ödeme zaten sonuçlandı', code:'22023' } };
+        if (T.corp_bank_txns.some(x => x.fp === args.fp)) return { data:false, error:null };
+        T.corp_bank_txns.push({ id:uuid(), fp:args.fp, txn_date:args.txn_date, amount:args.amount, bank:args.bank || '', payment_id:r.id, created_at:now() });
+        r.status = 'paid'; r.paid_at = now(); r.provider_ref = 'ekstre:' + args.fp;
+        const o = r.org_id && r.period ? (T.organizations || []).find(x => x.id === r.org_id) : null;
+        if (o){ const d = new Date(r.period + 'T12:00:00Z'); const pe = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
+          if (!o.contract_until || o.contract_until < pe) o.contract_until = pe; }
+        persist(db);
+        return { data:true, error:null };
       }
       if (name === 'admin_org_pay_request' || name === 'admin_org_auto_pay'){
         const err = (m, code = '42501') => ({ data:null, error:{ message:m, code } }), T = db.tables, A = args;

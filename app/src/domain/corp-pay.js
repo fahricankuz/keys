@@ -21,3 +21,10 @@ export async function uploadCorpReceipt(id, file){
   const c = await client();
   must(await c.rpc('corp_pay_receipt', { pid: id, path, name: file.name || t('Dekont') }));
 }
+
+/* Pencereyi açma isteği (bildirime dokunma, şerit): /uygulama → /uygulama/site yönlendirmesi sorgu parametresini düşürdüğü için
+   index.tsx ve AppShell bu olayı yayar; açık pencere bileşeni dinler. Bileşen henüz bağlı değilse istek saklanır. */
+let wanted = null;
+const openers = new Set();
+export function askPayOpen(id){ wanted = id || '*'; openers.forEach((f) => f(wanted)); if (openers.size) wanted = null; }
+export function onPayOpen(f){ openers.add(f); if (wanted) { const w = wanted; wanted = null; f(w); } return () => { openers.delete(f); }; }

@@ -20,6 +20,9 @@ import { fonts, useColors } from '../ui/theme';
 import { Card, H2, Muted, Note, Row } from './blocks';
 import { pickTables } from './media';
 import { useStore } from './hooks';
+import { useSheet } from './overlays';
+import { ekstreAllowed } from '../domain/billing';
+import { planLabel } from '../domain/plans';
 import { Pill } from './org';
 
 type Header = { row: number; map: Record<string, number> };
@@ -252,6 +255,20 @@ export function BankImport({ d, oid, reload }: { d: any; oid: string; reload: ()
   );
 }
 
+function RentStatementLocked() {
+  const { open } = useSheet();
+  return (
+    <Card gap={8}>
+      <Row between wrap>
+        <H2>{t('Banka ekstresinden tahsilat')}</H2>
+        <Chip tone="neutral" label={'🔒 ' + t('{a} pakette', { a: planLabel('bes') })} />
+      </Row>
+      <Muted>{t('Bankadan indirdiğin hesap hareketlerini yükle; gelen kira ödemeleri açıklama koduna ve kiracının adına göre kendiliğinden eşleşsin. {a} ve {b} paketlerinde var.', { a: planLabel('bes'), b: planLabel('kurumsal') })}</Muted>
+      <Button kind="ghost" title={t('Paketleri gör')} onPress={() => open('abonelik')} style={{ alignSelf: 'flex-start' }} />
+    </Card>
+  );
+}
+
 /** Bireysel mülk sahibi (ve karar yetkili emlakçı): Portföy ekranında, bütün mülkler için tek ekstre. */
 export function RentStatementImport() {
   useStore();
@@ -262,6 +279,8 @@ export function RentStatementImport() {
   const target = (m: any) => (m.unit ? name[m.unit.id] || '' : '')
     + (m.parts.length ? ' · ' + m.parts.map((x: any) => monthYear(x.charge.month) + ' ' + (x.charge.kind === 'aidat' ? t('aidat') : t('kira'))).join(', ') : '');
   if (!LIVE || !props.length) return null;
+  // Başlangıç paketinde (ve Başlangıç denemesinde) kilitli görünür; paketler ekranı açılır (mağaza içi satın alma akışı aynen).
+  if (!ekstreAllowed()) return <RentStatementLocked />;
   return (
     <StatementImport source={{ ...src, target }} seen={seenRentTxns} apply={applyRentTxn} reload={() => { loadAll({ force: true }).catch(() => {}); }}
       lead={t('Bankadan indirdiğin hesap hareketlerini (Excel ya da CSV) yükle; gelen kira ödemeleri mülkün açıklama koduna ve kiracının adına göre eşleşir. Onaylamadan hiçbir ödeme işlenmez; dosya sunucuya gönderilmez.')} />
