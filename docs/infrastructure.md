@@ -122,7 +122,7 @@ Check live: `select jobname, schedule from cron.job order by jobname;` (14 jobs 
 
 | Job | Schedule | Does | Defined in |
 |---|---|---|---|
-| `anahtar-mail-sweep` | `*/15 * * * *` | `mail-send` sweep of the mail queue | `kasa_sirlari` |
+| `anahtar-mail-sweep` | `*/15 * * * *` | `mail-send` sweep of the mail queue; also removes queued archive files from Storage (`storage_purge`, max 200 per run) | `kasa_sirlari` |
 | `anahtar-rapor-aylik` | `0 6 1 * *` | monthly report via `report` | `kasa_sirlari` |
 | `anahtar-rapor-yillik` | `30 6 1 1 *` | yearly report via `report` | `kasa_sirlari` |
 | `tufe-sync-aylik` | `0 13 * * *` | inflation (TUFE) sync via `tufe-sync` | `kasa_sirlari` |
@@ -137,6 +137,7 @@ Check live: `select jobname, schedule from cron.job order by jobname;` (14 jobs 
 | `anahtar-crm-reminders` | `30 6 * * *` | `crm_reminders()` | `crm` |
 | `anahtar-site-contracts` | `10 6 * * *` | `site_contract_reminders()` | `site_sozlesmeler` |
 | `anahtar-log-prune` | `15 0 * * *` | `prune_logs()` (90-day retention) | `uygulama_loglari` |
+| `anahtar-arsiv` | `0 5 * * *` | `archive_daily()`: closed tenancy / resident archives — warning at 1 year, reminder at +23 days, deletion at +30 days (documents deleted, files queued in `storage_purge`; payment records kept) | `arsiv_silme` |
 | `anahtar-org-pay` | `0 6 * * *` | `org_pay_daily()`: on the 1st, monthly corporate payment requests (orgs with `auto_pay` on); daily customer reminders (3 days before due, once when overdue) | `kurumsal_odeme_kurum` |
 
 Cron and webhook calls never contain a secret: they call `public.anahtar_call(...)` / `public.anahtar_webhook(...)`, which read the Vault entry **at call time**.

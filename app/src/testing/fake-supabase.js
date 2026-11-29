@@ -1495,6 +1495,8 @@ export function createClient(url, key, opts){
             persist(db);
             return { data:{ path }, error:null };
           },
+          async download(path){ const db = load(); if (!db.storage[path]) return { data:null, error:{ message:'Object not found' } };
+            return { data:new Blob([new TextEncoder().encode('sahte dosya ' + path)], { type: db.storage[path].type || 'application/octet-stream' }), error:null }; },
           async createSignedUrl(path){ return { data:{ signedUrl:GIF }, error:null }; },
           async createSignedUrls(paths){ return { data: paths.map(p => ({ path:p, signedUrl:GIF })), error:null }; }
         };

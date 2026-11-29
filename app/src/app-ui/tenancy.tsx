@@ -7,6 +7,7 @@ import { t } from '../domain/i18n';
 import { host } from '../domain/host';
 import { humanError, loadAll } from '../domain/backend';
 import { moveOutSummary } from '../domain/logic';
+import { buildArchiveZip } from '../domain/archive-zip';
 import { closeTenancy, myPastSitePeriods, myPastTenancies, propertyTenancies, sitePeriodArchive, tenancyArchive } from '../domain/tenancy';
 import { fmtFull, monthYear, parse, tl } from '../domain/util';
 import { ui } from '../domain/state';
@@ -95,6 +96,21 @@ export function PastTenants({ p }: { p: any }) {
   );
 }
 
+/** Tek dokunuşla arşivi indir: ZIP (özet, ödeme listesi, mesajlar, bütün dosyalar). Webde iner, telefonda paylaş menüsü açılır. */
+function DownloadArchive({ a }: { a: any }) {
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    try {
+      const z = await buildArchiveZip(a);
+      if (await host.saveFile(z.name, z.bytes, 'application/zip') !== false)
+        host.notify({ title: t('Arşiv hazır'), body: z.missing ? t('{n} dosya indirilemedi; listesi ZIP içinde.', { n: z.missing }) : t('Özet, ödeme listesi ve bütün dosyalar tek ZIP dosyasında.'), icon: 'doc' });
+    } catch (e) { host.notify({ title: t('Arşiv indirilemedi'), body: humanError(e), icon: 'doc' }); }
+    setBusy(false);
+  };
+  return <Button block title={t('Arşivi indir')} loading={busy} onPress={run} />;
+}
+
 /** Eski kiracılıklarım (kiracı ve site sakini) ya da tek bir dönemin arşivi. */
 export function ArchiveScreen({ tid, sid }: { tid?: string; sid?: string }) {
   if (tid) return <TenancyArchive id={tid} />;
@@ -139,6 +155,7 @@ function TenancyArchive({ id }: { id: string }) {
         {tn.deposit ? <KV k={t('Depozito')} v={tl(tn.deposit)} /> : null}
         {mo?.refunded ? <KV k={t('İade')} v={tl(mo.refunded.amount) + ' · ' + day(mo.refunded.date)} /> : null}
         {tn.delete_at ? <Muted>{t('Bu arşiv {d} tarihinde silinir.', { d: day(tn.delete_at) })}</Muted> : null}
+        <View style={{ marginTop: 8 }}><DownloadArchive a={a} /></View>
       </Card>
       <Card gap={8}>
         <H2>{t('Ödemeler')}</H2>
@@ -179,6 +196,7 @@ function SiteArchive({ id }: { id: string }) {
         <KV k={t('Rol')} v={s.role === 'malik' ? t('Malik') : t('Kiracı')} />
         <KV k={t('Ayrılış')} v={day(s.ended_at)} />
         {s.delete_at ? <Muted>{t('Bu arşiv {d} tarihinde silinir.', { d: day(s.delete_at) })}</Muted> : null}
+        <View style={{ marginTop: 8 }}><DownloadArchive a={a} /></View>
       </Card>
       <Card gap={8}>
         <H2>{t('Tahakkuklar ve ödemeler')}</H2>

@@ -3,6 +3,7 @@
 import { test, expect } from '@playwright/test';
 import { serveDist, seed, PW, ensureDist, ID, pickRole } from './app-helpers.mjs';
 import { watchErrors } from './helpers.mjs';
+import { readFileSync } from 'node:fs';
 
 const DIST = new URL('../app/dist-fake', import.meta.url).pathname;
 const PORT = 8315;
@@ -53,6 +54,15 @@ test('rehber → kiracılığı bitir → önceki kiracılar; eski kiracı arşi
   await page.getByText('Moda Dairesi').first().click();
   await expect(page.getByText('Çıkış ve depozito')).toBeVisible();
   await expect(page.getByText('Boya')).toBeVisible();
+  // Arşivi indir: tek ZIP (özet, ödeme listesi).
+  const dl = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Arşivi indir' }).click();
+  const file = await dl;
+  expect(file.suggestedFilename()).toMatch(/^anahtar-arsiv-.*\.zip$/);
+  const { unzipSync, strFromU8 } = await import('../app/node_modules/fflate/esm/index.mjs');
+  const z = unzipSync(new Uint8Array(readFileSync(await file.path())));
+  expect(Object.keys(z)).toEqual(expect.arrayContaining(['ozet.html', 'odemeler.xlsx']));
+  expect(strFromU8(z['ozet.html'])).toContain('Boya');
 });
 
 test('kiracının ✕ düğmesi doğrudan silmez: seçenek sunar', async ({ page }) => {

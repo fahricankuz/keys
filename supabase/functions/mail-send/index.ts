@@ -3,6 +3,7 @@
 // mail_outbox tablosuna eklenen her satır için Database Webhook bu fonksiyonu çağırır (hesap silindi, ekibe paket seçimi,
 // kurum yöneticisi daveti). Gövde yalnızca satır kimliğini taşır; içerik veritabanından okunur (mail_claim ayırır, mail_done kapatır).
 // Gönderilemeyen satırlar için Supabase Cron {"sweep":true} ile bu fonksiyonu 15 dakikada bir çağırabilir (5 denemeye kadar).
+// Aynı süpürmede arşivi silinen dönemlerin dosyaları da (storage_purge kuyruğu) Storage API ile kaldırılır.
 //
 // Kurulum: supabase functions deploy mail-send
 //   Supabase → Database → Webhooks → yeni webhook: tablo public.mail_outbox, olay INSERT, tür "Supabase Edge Functions" → mail-send,
@@ -43,13 +44,35 @@ async function sendOne(id: number): Promise<'sent' | 'skipped' | 'failed'> {
   return 'sent';
 }
 
+/** Arşiv silme (migration arsiv_silme): kuyruktaki dosyaları Storage API ile kaldırır (SQL ile depodan dosya silinemez).
+    15 dakikalık süpürmede çalışır; her turda en çok 200 dosya. Silinemeyen dosya 5 denemeye kadar kuyrukta kalır. */
+async function purgeFiles(): Promise<number> {
+  const { data, error } = await admin.rpc('storage_purge_take', { lim: 200 });
+  if (error) { await log.error('storage_purge_take', error.message); return 0; }
+  const rows = (data ?? []) as { path: string; bucket: string }[];
+  if (!rows.length) return 0;
+  const byBucket = new Map<string, string[]>();
+  rows.forEach((r) => byBucket.set(r.bucket, [...(byBucket.get(r.bucket) ?? []), r.path]));
+  let done = 0;
+  for (const [bucket, paths] of byBucket) {
+    const res = await admin.storage.from(bucket).remove(paths);
+    if (res.error) { await log.warn('dosya silinemedi', { bucket, count: paths.length, error: res.error.message }); continue; }
+    // Var olmayan dosya (ör. küçük kopyası hiç oluşmamış) da silinmiş sayılır.
+    const { error: e2 } = await admin.rpc('storage_purge_done', { paths });
+    if (e2) await log.error('storage_purge_done', e2.message); else done += paths.length;
+  }
+  return done;
+}
+
 sentryServe('mail-send', async (req) => {
   if (req.method !== 'POST') return new Response('method', { status: 405 });
   const secret = env('MAIL_SECRET');
   if (!secret || !safeEqual(req.headers.get('x-anahtar-secret') ?? '', secret)) return new Response('unauthorized', { status: 401 });
-  if (!mailConfigured()) return Response.json({ error: mailMissing() }, { status: 500 });
-
   const body = await req.json().catch(() => ({}));
+  // Süpürme turunda arşiv dosyaları da silinir (e-posta yapılandırmasından bağımsız).
+  const purged = body?.sweep ? await purgeFiles().catch(async (e) => { await log.error('purge', String(e)); return 0; }) : 0;
+  if (!mailConfigured()) return Response.json({ error: mailMissing(), purged }, { status: 500 });
+
   let ids: number[] = [];
   if (body?.sweep) {
     const { data, error } = await admin.rpc('mail_retry');
@@ -62,5 +85,5 @@ sentryServe('mail-send', async (req) => {
   }
   const out = { sent: 0, skipped: 0, failed: 0 };
   for (const id of ids) out[await sendOne(id)]++;
-  return Response.json({ ok: out.failed === 0, ...out }, { status: out.failed ? 502 : 200 });
+  return Response.json({ ok: out.failed === 0, ...out, purged }, { status: out.failed ? 502 : 200 });
 });
