@@ -7,7 +7,8 @@ import { Linking, Platform, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { t } from '../domain/i18n';
 import { humanError, inviteLink } from '../domain/backend';
-import { deleteResident, inviteState, markInvited, inviteText, inviteWa, residentCode, saveResident, sendSiteInvite, unitLabel } from '../domain/site';
+import { deleteResident, inviteState, kindLabel, leavePreview, leaveResident, markInvited, inviteText, inviteWa, residentCode, saveResident, sendSiteInvite, unitLabel } from '../domain/site';
+import { monthYear, tl } from '../domain/util';
 import { host } from '../domain/host';
 import { waLink } from '../domain/wa';
 import { Button, Field, PressScale, Text } from '../ui/kit';
@@ -44,6 +45,25 @@ export function SitePersonSheet({ oid, org, unit, commercial, person, manage, re
     if (pid && !linked) residentCode(pid).then((x: string) => { if (alive) setCode(x || ''); });
     return () => { alive = false; };
   }, [pid, linked]);
+
+  // Ayrılış ve borç devri (Aşama 5a): borç varsa "eski sakinde kalsın" ya da "yeni sakine geçsin" seçilmeden kaydedilmez (varsayılan yok).
+  const [leave, setLeave] = useState<any>(null);
+  const [choice, setChoice] = useState<'' | 'eski' | 'yeni'>('');
+  const startLeave = async () => {
+    setErr(null);
+    try {
+      const pv = await leavePreview(p.id);
+      if (pv && pv.debts && pv.debts.length) { setLeave(pv); setChoice(''); return; }
+      if (!(await host.ask({ title: t('{name} kaldırılsın mı?', { name: p.name || '—' }), body: inviteState(p) === 'linked' ? t('Hesabının bu kayıtla bağı kopar.') : t('Davet kodu geçersiz olur.'), ok: t('Kaldır'), danger: true }))) return;
+      if (pv) await leaveResident(p.id, null); else await deleteResident(p.id);
+      reload(); close();
+    } catch (e) { setErr(humanError(e)); }
+  };
+  const finishLeave = async () => {
+    setBusy(true); setErr(null);
+    try { await leaveResident(p.id, choice); reload(); close(); } catch (e) { setErr(humanError(e)); }
+    setBusy(false);
+  };
 
   const submit = async () => {
     if (!okMail(f.email)) { setErr(t('E-posta adresini kontrol et.')); return; }
@@ -111,10 +131,25 @@ export function SitePersonSheet({ oid, org, unit, commercial, person, manage, re
           <View style={{ backgroundColor: c.surface2, borderRadius: radius.md, padding: 12 }}><Text v="small" muted selectable>{text}</Text></View>
         </>
       )}
-      {manage ? <Button kind="quiet" title={t('Kişiyi kaldır')} onPress={async () => {
-        if (!(await host.ask({ title: t('{name} kaldırılsın mı?', { name: p.name || '—' }), body: st === 'linked' ? t('Hesabının bu kayıtla bağı kopar.') : t('Davet kodu geçersiz olur.'), ok: t('Kaldır'), danger: true }))) return;
-        try { await deleteResident(p.id); reload(); close(); } catch (e) { setErr(humanError(e)); }
-      }} style={{ alignSelf: 'flex-start' }} /> : null}
+      {manage && !leave ? <Button kind="quiet" title={t('Kişiyi kaldır')} onPress={startLeave} style={{ alignSelf: 'flex-start' }} /> : null}
+      {manage && leave ? (
+        <View style={{ gap: 10, borderWidth: 1, borderColor: c.line, borderRadius: radius.md, padding: 14 }}>
+          <Text v="small" style={{ fontFamily: fonts.bodyBold }}>{t('Ayrılış ve borç')}</Text>
+          <Note warn>{t('{name} için ödenmemiş {n} tahakkuk var, toplam {total}.', { name: p.name || '—', n: leave.debts.length, total: tl(leave.total) })}</Note>
+          {leave.debts.slice(0, 12).map((d: any) => <Muted key={d.id}>{monthYear(d.month)} · {kindLabel(d.kind, d.title)} · {tl(d.due)}</Muted>)}
+          <Text v="small">{t('Bu borç ne olsun?')}</Text>
+          <Row gap={6} wrap>
+            <Pill label={t('Eski sakinde kalsın')} on={choice === 'eski'} onPress={() => setChoice('eski')} />
+            <Pill label={t('Yeni sakine geçsin')} on={choice === 'yeni'} onPress={() => setChoice('yeni')} />
+          </Row>
+          {choice === 'eski' ? <Muted>{t('Borç ayrılan kişinin döneminde kalır; arşivinde görür. Yönetim ve malik görmeye devam eder, yeni sakin görmez.')}</Muted> : null}
+          {choice === 'yeni' ? <Muted>{t('Borç dairede kalır; daireye gelen yeni sakin de görür ve ödeyebilir.')}</Muted> : null}
+          <Row gap={8} wrap>
+            <Button title={t('Ayrılışı kaydet')} disabled={!choice} loading={busy} onPress={finishLeave} />
+            <Button kind="quiet" title={t('Vazgeç')} onPress={() => setLeave(null)} />
+          </Row>
+        </View>
+      ) : null}
       {err ? <Text v="small" color={c.badInk}>{err}</Text> : null}
       <Button block kind="ghost" title={t('Tamam')} onPress={close} />
     </Stack>

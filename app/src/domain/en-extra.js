@@ -2231,4 +2231,13 @@ export const EN_EXTRA = {
   "Karneyi aç (PDF olarak kaydet)": "Open the record (save as PDF)",
   "Karneyi aç": "Open the record",
   "Karne bağlantısı panoya alındı.": "The record link was copied.",
+  // Ayrılış ve borç devri (Aşama 5a)
+  "Ayrılış ve borç": "Move-out and debt",
+  "{name} için ödenmemiş {n} tahakkuk var, toplam {total}.": "{name} has {n} unpaid charges, {total} in total.",
+  "Bu borç ne olsun?": "What should happen to this debt?",
+  "Eski sakinde kalsın": "Stays with the leaving resident",
+  "Yeni sakine geçsin": "Passes to the new resident",
+  "Borç ayrılan kişinin döneminde kalır; arşivinde görür. Yönetim ve malik görmeye devam eder, yeni sakin görmez.": "The debt stays in the leaving person’s period and they see it in their archive. Management and the owner keep seeing it; the new resident does not.",
+  "Borç dairede kalır; daireye gelen yeni sakin de görür ve ödeyebilir.": "The debt stays with the unit; the next resident also sees it and can pay it.",
+  "Ayrılışı kaydet": "Record move-out",
 };
