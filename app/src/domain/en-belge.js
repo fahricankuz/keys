@@ -74,5 +74,6 @@ export const EN_BELGE = {
   'Belge penceresi açılamadı. Tarayıcının açılır pencere engelini kapatıp yeniden dene.': 'The document window could not be opened. Turn off the browser’s pop-up blocker and try again.',
   'Oran ve yeni kira yukarıdaki hesaptan öneri olarak geldi; kontrol et, gerekirse değiştir.': 'The rate and new rent came from the calculation above as a suggestion; check them and change if needed.',
   'Girdiğin artış yasal üst sınırı aşıyor (TÜFE %{rate}, en çok {rent}). Belgeyi hazırlayabilirsin ama bu tutardan sen sorumlusun.': 'The increase you entered exceeds the legal ceiling (CPI {rate}%, at most {rent}). You can still prepare the document, but you are responsible for this amount.',
-  'Yasal üst sınır: TÜFE %{rate}, en çok {rent}. Daha düşük bir oran ya da yeni kira girebilirsin.': 'Legal ceiling: CPI {rate}%, at most {rent}. You can enter a lower rate or a lower new rent.'
+  'Yasal üst sınır: TÜFE %{rate}, en çok {rent}. Daha düşük bir oran ya da yeni kira girebilirsin.': 'Legal ceiling: CPI {rate}%, at most {rent}. You can enter a lower rate or a lower new rent.',
+  'Galeriden seç': 'Choose from gallery'
 };

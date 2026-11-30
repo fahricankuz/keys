@@ -347,6 +347,13 @@ test('yalnız site sakini: "Mülküne bağlan" yok; ana sayfa, ödemeler, talepl
   await (await pick2).setFiles(PNG);
   await page.getByRole('button', { name: 'Paylaş', exact: true }).click();
   await expect.poll(async () => (await db(page)).tables.site_documents.find((x) => x.title === 'Sayaç tutanağı')).toMatchObject({ audience: 'daire', unit_id: 'u1' });
+  // Yüklenen belge yeniden indirilir (veritabanında ham depo yolu saklanır; eskiden "İndirilemedi" denirdi).
+  await page.goto(url('/uygulama/site/belgeler'));
+  await expect(page.getByText('Sayaç tutanağı').first()).toBeVisible();
+  const dl = page.waitForEvent('download');
+  await page.getByRole('button', { name: /dosyasını indir/ }).first().click();
+  await dl;
+  await expect(page.getByText('İndirilemedi')).toHaveCount(0);
 });
 
 test('sözleşmeler: yönetim asansör sözleşmesi ekler, kalan gün görünür, 1 yıl uzatır ve siler', async ({ page }) => {

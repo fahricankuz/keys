@@ -42,8 +42,11 @@ import {
 /* ---------------- sayfa iskeleti ---------------- */
 
 function Shell({ fill, children }: { fill?: boolean; children: ReactNode }) {
+  // Alt çubuk akışın içindedir (üstüne binmez); sayfa altına yalnız nefes payı konur. Eskiden 120 px vardı: içerik kısa olsa da sayfa
+  // kaydırılabiliyor ve altta büyük boşluk kalıyordu (telefon). Telefonda alt çubuğun ana ekran çubuğu payı çubuğun kendisinde.
+  const { phone } = useBreakpoint();
   if (fill) return <View style={{ flex: 1, minHeight: 0, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8, width: '100%', maxWidth: 760, alignSelf: 'center' }}>{children}</View>;
-  return <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 120, width: '100%', maxWidth: 760, alignSelf: 'center' }} keyboardShouldPersistTaps="handled"
+  return <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: phone ? 24 : 40, width: '100%', maxWidth: 760, alignSelf: 'center' }} keyboardShouldPersistTaps="handled"
     {...(Platform.OS === 'ios' ? { automaticallyAdjustKeyboardInsets: true } : null)}>{children}</ScrollView>;
 }
 
