@@ -29,6 +29,7 @@ import { pwReady } from '../domain/sifre';
 import { fonts, radius, useColors } from '../ui/theme';
 import { Card, H2, Icon, IconBtn, Items, KV, Label, LI, List, Muted, Note, Row, Seg, Stack, Thumbs, Empty, FileLink, DownloadLink, ReviewChip } from './blocks';
 import { Actions, Area, Choice, DateField, FileField, MoneyField, NumField, Text2, Title, Toggle, useVals } from './forms';
+import { FormDocCard } from './belge-form';
 import { useAuth } from '../auth/auth';
 import { stopajLine, useGo } from './sections';
 import { pickJson } from './media';
@@ -732,6 +733,9 @@ function RenewalSheet({ pid, close }: { pid?: string; close: () => void }) {
         <>
           <MoneyField label={t('Önereceğin kira')} value={amount} decimals={0} onChange={(n) => { setAmount(n); ui.renewal.amount = n === '' ? null : Number(n); }} />
           <Button block title={t('Teklifi kiracıya gönder')} disabled={!has} onPress={() => act('sendRenewal', { pid: p.id })} />
+          <FormDocCard kind="artis" limit={has ? { rate: Number(cpi), rent: max } : undefined} hint={t('Oran ve yeni kira yukarıdaki hesaptan öneri olarak geldi; kontrol et, gerekirse değiştir.')}
+            initial={{ property: [p.name, p.addr].filter(Boolean).join(' · '), landlord: p.landlord?.name || '', tenant: (p.tenants || []).filter((x: any) => !x.pending).map((x: any) => x.name).filter(Boolean).join(', '),
+              rent: p.rent ? String(p.rent) : '', rate: has ? cpi : '', newRent: amount || (has ? String(max) : ''), effective: p.contractEnd || '', date: iso(t0()) }} />
         </>
       ) : null}
       <Muted>{t('Oranı TÜİK’in resmi açıklamasından kontrol et. Taraflar daha düşük bir artışta anlaşabilir.')}</Muted>
