@@ -381,6 +381,14 @@ export async function saveResident(oid, r){
   return must(await c.from('site_residents').insert(row).select(RESIDENT_COLS).single());
 }
 export async function deleteResident(id){ must(await (await db()).from('site_residents').delete().eq('id', id)); }
+/** Borç devri (migration borc_devri): ayrılıştan önce ödenmemiş borç. Sunucu eskiyse (işlev yok) null döner; o zaman eski silme kullanılır. */
+export async function leavePreview(id){
+  const r = await (await db()).rpc('site_leave_preview', { rid: id });
+  if (r.error && /site_leave_preview|function|schema cache/i.test(String(r.error.message || ''))) return null;
+  return must(r);
+}
+/** Ayrılışı kaydeder. debt: 'eski' (borç ayrılan sakinde kalır) ya da 'yeni' (yeni sakine geçer); borç varsa zorunlu. */
+export async function leaveResident(id, debt){ return must(await (await db()).rpc('site_resident_leave', { rid: id, debt: debt || null })); }
 
 /* ---- Davet: e-posta (site-invite fonksiyonu) ve WhatsApp ---------- */
 
