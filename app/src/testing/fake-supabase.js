@@ -1030,13 +1030,16 @@ export function createClient(url, key, opts){
         if (!m || (!m.is_master && !(role && (role.perms || []).includes('residents.manage')))) return { data:null, error:{ message:'Davet yetkin yok', code:'42501' } };
         return { data:r.code, error:null };
       }
-      // migration borc_devri (sadeleştirilmiş): ayrılan sakinin ödenmemiş borcu, seçim ('eski' / 'yeni') ve ayrılış. Dönem başlangıcı yok sayılır.
-      if (name === 'site_leave_preview' || name === 'site_resident_leave'){
+      // migration borc_devri + malik_degisimi (sadeleştirilmiş): ayrılan sakinin ödenmemiş borcu, seçim ('eski' / 'yeni') ve ayrılış;
+      // malik değişiminde aynı borç kararı, eski malikin bağlı mülkü çözülür ve yeni malik kaydı açılır. Dönem başlangıcı yok sayılır.
+      if (name === 'site_leave_preview' || name === 'site_resident_leave' || name === 'site_owner_change'){
         const T = db.tables, r = T.site_residents.find(x => x.id === args.rid);
         if (!r) return { data:null, error:{ message:'Bu işlem için yetkin yok', code:'42501' } };
         const m = (T.org_members || []).find(x => x.org_id === r.org_id && x.user_id === me);
         const role = m && !m.is_master ? (T.org_roles || []).find(x => x.id === m.role_id) : null;
         if (!m || (!m.is_master && !(role && (role.perms || []).includes('residents.manage')))) return { data:null, error:{ message:'Bu işlem için yetkin yok', code:'42501' } };
+        if (name === 'site_owner_change' && r.role !== 'malik') return { data:null, error:{ message:'Yalnız malik kaydı için', code:'22023' } };
+        if (name === 'site_owner_change' && !String(args.new_name || '').trim()) return { data:null, error:{ message:'Yeni malikin adı gerekli', code:'22023' } };
         const u = (T.site_units || []).find(x => x.id === r.unit_id) || {};
         const rent = (k) => ['kira', 'ortak_gider', 'ciro'].includes(k);
         const debts = (T.site_charges || []).filter(c => c.unit_id === r.unit_id && ['open', 'partial', 'rejected'].includes(c.status || 'open') && !c.owed_by_period
@@ -1046,8 +1049,14 @@ export function createClient(url, key, opts){
         if (name === 'site_leave_preview') return { data:{ role:r.role, debts, total:debts.reduce((a, d) => a + d.due, 0) }, error:null };
         if (debts.length && !['eski', 'yeni'].includes(args.debt)) return { data:null, error:{ message:'Ödenmemiş borç var: eski sakinde mi kalsın, yeni sakine mi geçsin? Seçim gerekli', code:'22023' } };
         for (const d of debts){ const c = T.site_charges.find(x => x.id === d.id); if (args.debt === 'eski') c.owed_by_period = 'p-' + r.id; else c.carried = true; }
-        T.site_residents = T.site_residents.filter(x => x.id !== r.id); persist(db);
-        return { data:{ charges:debts.length, debt:args.debt || null }, error:null };
+        T.site_residents = T.site_residents.filter(x => x.id !== r.id);
+        if (name === 'site_resident_leave'){ persist(db); return { data:{ charges:debts.length, debt:args.debt || null }, error:null }; }
+        let un = 0;
+        for (const p of T.properties) if (r.user_id && p.owner_id === r.user_id && p.site_unit_id === r.unit_id){ p.site_unit_id = null; un++; }
+        const nr = { id:uuid(), org_id:r.org_id, unit_id:r.unit_id, user_id:null, role:'malik', name:String(args.new_name).trim(), phone:String(args.new_phone || '').trim(),
+          email:String(args.new_email || '').trim().toLowerCase(), lives_here:true, code:'S' + Math.random().toString(16).slice(2, 9).toUpperCase(), created_at:now() };
+        T.site_residents.push(nr); persist(db);
+        return { data:{ new_id:nr.id, charges:debts.length, unlinked:un }, error:null };
       }
       // migration kimlik_bicimi / native push: cihaz anahtarı çağıranın hesabına yazılır (başka hesaptaki aynı anahtar taşınır); çıkışta silinir.
       if (name === 'register_device_token'){

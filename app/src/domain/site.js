@@ -389,6 +389,13 @@ export async function leavePreview(id){
 }
 /** Ayrılışı kaydeder. debt: 'eski' (borç ayrılan sakinde kalır) ya da 'yeni' (yeni sakine geçer); borç varsa zorunlu. */
 export async function leaveResident(id, debt){ return must(await (await db()).rpc('site_resident_leave', { rid: id, debt: debt || null })); }
+/** Malik değişimi (migration malik_degisimi): eski malik ayrılır (borç seçimiyle), bağlı mülkü çözülür, yeni malik kaydı açılır. Döner: yeni kayıt. */
+export async function changeOwner(id, debt, f){
+  const c = await db();
+  const r = must(await c.rpc('site_owner_change', { rid: id, debt: debt || null, new_name: String(f.name || '').trim(),
+    new_phone: String(f.phone || '').trim(), new_email: String(f.email || '').trim().toLowerCase() }));
+  return must(await c.from('site_residents').select(RESIDENT_COLS).eq('id', r.new_id).single());
+}
 
 /* ---- Davet: e-posta (site-invite fonksiyonu) ve WhatsApp ---------- */
 

@@ -7,7 +7,7 @@ import { Linking, Platform, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { t } from '../domain/i18n';
 import { humanError, inviteLink } from '../domain/backend';
-import { deleteResident, inviteState, kindLabel, leavePreview, leaveResident, markInvited, inviteText, inviteWa, residentCode, saveResident, sendSiteInvite, unitLabel } from '../domain/site';
+import { changeOwner, deleteResident, inviteState, kindLabel, leavePreview, leaveResident, markInvited, inviteText, inviteWa, residentCode, saveResident, sendSiteInvite, unitLabel } from '../domain/site';
 import { monthYear, tl } from '../domain/util';
 import { host } from '../domain/host';
 import { waLink } from '../domain/wa';
@@ -64,6 +64,22 @@ export function SitePersonSheet({ oid, org, unit, commercial, person, manage, re
     try { await leaveResident(p.id, choice); reload(); close(); } catch (e) { setErr(humanError(e)); }
     setBusy(false);
   };
+  // Malik değişimi (Aşama 5b): yeni malikin bilgisi ve (borç varsa) borç seçimi; kaydedilince yeni malikin davet ekranı açılır.
+  const [sale, setSale] = useState(false);
+  const [nf, setNf] = useState({ name: '', phone: '', email: '' });
+  const startSale = async () => {
+    setErr(null);
+    try { const pv = await leavePreview(p.id); setLeave(pv || { debts: [], total: 0 }); setChoice(''); setNf({ name: '', phone: '', email: '' }); setSale(true); }
+    catch (e) { setErr(humanError(e)); }
+  };
+  const finishSale = async () => {
+    if (!okMail(nf.email)) { setErr(t('E-posta adresini kontrol et.')); return; }
+    setBusy(true); setErr(null);
+    try { const row = await changeOwner(p.id, choice, nf); setLeave(null); setSale(false); setMailed(null); setP(row); reload(); }
+    catch (e) { setErr(humanError(e)); }
+    setBusy(false);
+  };
+  const debts = leave && leave.debts ? leave.debts : [];
 
   const submit = async () => {
     if (!okMail(f.email)) { setErr(t('E-posta adresini kontrol et.')); return; }
@@ -131,22 +147,41 @@ export function SitePersonSheet({ oid, org, unit, commercial, person, manage, re
           <View style={{ backgroundColor: c.surface2, borderRadius: radius.md, padding: 12 }}><Text v="small" muted selectable>{text}</Text></View>
         </>
       )}
-      {manage && !leave ? <Button kind="quiet" title={t('Kişiyi kaldır')} onPress={startLeave} style={{ alignSelf: 'flex-start' }} /> : null}
+      {manage && !leave ? (
+        <Row gap={8} wrap>
+          {p.role === 'malik' && !commercial ? <Button kind="ghost" title={t('Malik değişti (satış)')} onPress={startSale} /> : null}
+          <Button kind="quiet" title={t('Kişiyi kaldır')} onPress={startLeave} />
+        </Row>
+      ) : null}
       {manage && leave ? (
         <View style={{ gap: 10, borderWidth: 1, borderColor: c.line, borderRadius: radius.md, padding: 14 }}>
-          <Text v="small" style={{ fontFamily: fonts.bodyBold }}>{t('Ayrılış ve borç')}</Text>
-          <Note warn>{t('{name} için ödenmemiş {n} tahakkuk var, toplam {total}.', { name: p.name || '—', n: leave.debts.length, total: tl(leave.total) })}</Note>
-          {leave.debts.slice(0, 12).map((d: any) => <Muted key={d.id}>{monthYear(d.month)} · {kindLabel(d.kind, d.title)} · {tl(d.due)}</Muted>)}
-          <Text v="small">{t('Bu borç ne olsun?')}</Text>
-          <Row gap={6} wrap>
-            <Pill label={t('Eski sakinde kalsın')} on={choice === 'eski'} onPress={() => setChoice('eski')} />
-            <Pill label={t('Yeni sakine geçsin')} on={choice === 'yeni'} onPress={() => setChoice('yeni')} />
-          </Row>
-          {choice === 'eski' ? <Muted>{t('Borç ayrılan kişinin döneminde kalır; arşivinde görür. Yönetim ve malik görmeye devam eder, yeni sakin görmez.')}</Muted> : null}
-          {choice === 'yeni' ? <Muted>{t('Borç dairede kalır; daireye gelen yeni sakin de görür ve ödeyebilir.')}</Muted> : null}
+          <Text v="small" style={{ fontFamily: fonts.bodyBold }}>{sale ? t('Malik değişimi') : t('Ayrılış ve borç')}</Text>
+          {sale ? (
+            <>
+              <Muted>{t('{name} malikliği sona erer ve arşivi açılır; siteye bağlı mülkünün bağlantısı kalkar. Dairedeki kiracı etkilenmez. Yeni malik eski ayları görmez.', { name: p.name || '—' })}</Muted>
+              <Field label={t('Yeni malikin adı soyadı')} value={nf.name} onChangeText={(v) => setNf({ ...nf, name: v })} maxLength={120} autoComplete="name" />
+              <Field label={t('Telefon')} value={nf.phone} onChangeText={(v) => setNf({ ...nf, phone: v })} keyboardType="phone-pad" maxLength={30} placeholder="05xx xxx xx xx" />
+              <Field label={t('E-posta (isteğe bağlı)')} value={nf.email} onChangeText={(v) => setNf({ ...nf, email: v })} keyboardType="email-address" autoCapitalize="none" maxLength={200} />
+            </>
+          ) : null}
+          {debts.length ? (
+            <>
+              <Note warn>{t('{name} için ödenmemiş {n} tahakkuk var, toplam {total}.', { name: p.name || '—', n: debts.length, total: tl(leave.total) })}</Note>
+              {debts.slice(0, 12).map((d: any) => <Muted key={d.id}>{monthYear(d.month)} · {kindLabel(d.kind, d.title)} · {tl(d.due)}</Muted>)}
+              <Text v="small">{t('Bu borç ne olsun?')}</Text>
+              <Row gap={6} wrap>
+                <Pill label={t('Eski sakinde kalsın')} on={choice === 'eski'} onPress={() => setChoice('eski')} />
+                <Pill label={t('Yeni sakine geçsin')} on={choice === 'yeni'} onPress={() => setChoice('yeni')} />
+              </Row>
+              {choice === 'eski' ? <Muted>{t('Borç ayrılan kişinin döneminde kalır; arşivinde görür. Yönetim ve malik görmeye devam eder, yeni sakin görmez.')}</Muted> : null}
+              {choice === 'yeni' ? <Muted>{t('Borç dairede kalır; daireye gelen yeni sakin de görür ve ödeyebilir.')}</Muted> : null}
+            </>
+          ) : null}
           <Row gap={8} wrap>
-            <Button title={t('Ayrılışı kaydet')} disabled={!choice} loading={busy} onPress={finishLeave} />
-            <Button kind="quiet" title={t('Vazgeç')} onPress={() => setLeave(null)} />
+            {sale
+              ? <Button title={t('Malik değişimini kaydet')} disabled={!nf.name.trim() || (debts.length > 0 && !choice)} loading={busy} onPress={finishSale} />
+              : <Button title={t('Ayrılışı kaydet')} disabled={!choice} loading={busy} onPress={finishLeave} />}
+            <Button kind="quiet" title={t('Vazgeç')} onPress={() => { setLeave(null); setSale(false); }} />
           </Row>
         </View>
       ) : null}

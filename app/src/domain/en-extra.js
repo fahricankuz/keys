@@ -2240,4 +2240,10 @@ export const EN_EXTRA = {
   "Borç ayrılan kişinin döneminde kalır; arşivinde görür. Yönetim ve malik görmeye devam eder, yeni sakin görmez.": "The debt stays in the leaving person’s period and they see it in their archive. Management and the owner keep seeing it; the new resident does not.",
   "Borç dairede kalır; daireye gelen yeni sakin de görür ve ödeyebilir.": "The debt stays with the unit; the next resident also sees it and can pay it.",
   "Ayrılışı kaydet": "Record move-out",
+  // Malik değişimi (Aşama 5b)
+  "Malik değişti (satış)": "Owner changed (sale)",
+  "Malik değişimi": "Change of owner",
+  "{name} malikliği sona erer ve arşivi açılır; siteye bağlı mülkünün bağlantısı kalkar. Dairedeki kiracı etkilenmez. Yeni malik eski ayları görmez.": "{name}’s ownership ends and their archive opens; the link of their property to the site is removed. The tenant in the unit is not affected. The new owner does not see earlier months.",
+  "Yeni malikin adı soyadı": "New owner’s full name",
+  "Malik değişimini kaydet": "Record change of owner",
 };
