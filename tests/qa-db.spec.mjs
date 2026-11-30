@@ -83,6 +83,9 @@ test('güvenlik: dışarıdan çağrılabilen security definer işlevler yalnız
     // Dönemi kapat / arşiv: tenancy_close → mülkte karar yetkisi; tenancy_archive / tenancy_can_read / property_tenancies → mülk sahibi ve ekip ya da dönemin kiracısı;
     // my_past_tenancies / my_past_site_periods → yalnız çağıranın kendi kapalı dönemleri; site_period_archive → ayrılan sakinin kendisi ya da yönetim;
     // archive_file_ok / site_archive_file_ok → depolama politikaları; yalnız çağıranın arşivini sorar.
+    // site_owner_change → yalnız sakin yönetimi yetkisi (malik değişimi; eski malikin bağlı mülkü çözülür).
+    // site_leave_preview / site_resident_leave → yalnız sakin yönetimi yetkisi (residents.manage); site_owed_ok → politika çağırır, yalnız çağıranın dönemini sorar.
+    // tenancy_karne → yalnız dönemin kiracısı kendi kira karnesini alır (mülk sahibi ve başkası null alır).
     // document_set_general → mülkte karar yetkisi (belgeyi mülke ait yapar ya da açık döneme bağlar).
     // add_landlord_role → yalnız çağıranın kendi hesabı (kiracı → mülk sahibi, deneme bir kez); signup_code_ok → kodu bilen (yalnız geçerli/geçersiz döner).
     'accept_invite', 'accept_org_invite', 'accept_site_invite', 'activity_feed', 'add_landlord_role', 'admin_add_property', 'admin_announcement_cancel', 'admin_announcement_count',
@@ -95,10 +98,10 @@ test('güvenlik: dışarıdan çağrılabilen security definer işlevler yalnız
     'msg_side', 'my_access', 'my_announcements', 'my_corp_payments', 'my_orgs', 'my_past_site_periods', 'my_past_tenancies', 'my_site_units', 'my_tenancy', 'org_bank_save', 'org_can', 'org_detail',
     'org_invite_create', 'org_invite_delete', 'org_invite_info', 'org_member_remove', 'org_member_set', 'org_role_delete', 'org_role_save', 'org_transfer_master', 'post_system_message',
     'property_tenancies', 'register_device_token', 'rent_bank_apply', 'report_error', 'reports_today', 'review_ok', 'shares_property', 'signup_code_ok', 'site_archive_file_ok', 'site_at_ok',
-    'site_bank_apply', 'site_cash_summary', 'site_charge_ok', 'site_file_read_ok', 'site_file_write_ok', 'site_folder_ok', 'site_invite_info', 'site_invite_mail', 'site_linked', 'site_linked_tenants',
-    'site_meeting_reply', 'site_month_ok', 'site_period_archive', 'site_poll_results', 'site_poll_vote', 'site_project_vote_close', 'site_project_vote_open', 'site_project_vote_sync', 'site_report',
-    'site_resident_code', 'site_role', 'site_since', 'storage_quota_ok', 'submit_lead', 'team_list', 'team_remove', 'team_set', 'tenancy_archive', 'tenancy_at_ok', 'tenancy_can_read', 'tenancy_close',
-    'tenancy_doc_ok', 'tenancy_file_ok', 'tenancy_from', 'tenancy_month_ok', 'tenancy_rent_ok', 'tenancy_since', 'tenancy_staff', 'unregister_device_token', 'verify_rent_certificate'
+    'site_bank_apply', 'site_cash_summary', 'site_charge_ok', 'site_file_read_ok', 'site_file_write_ok', 'site_folder_ok', 'site_invite_info', 'site_invite_mail', 'site_leave_preview', 'site_linked', 'site_linked_tenants',
+    'site_meeting_reply', 'site_month_ok', 'site_owed_ok', 'site_owner_change', 'site_period_archive', 'site_poll_results', 'site_poll_vote', 'site_project_vote_close', 'site_project_vote_open', 'site_project_vote_sync', 'site_report',
+    'site_resident_code', 'site_resident_leave', 'site_role', 'site_since', 'storage_quota_ok', 'submit_lead', 'team_list', 'team_remove', 'team_set', 'tenancy_archive', 'tenancy_at_ok', 'tenancy_can_read', 'tenancy_close',
+    'tenancy_doc_ok', 'tenancy_file_ok', 'tenancy_from', 'tenancy_karne', 'tenancy_month_ok', 'tenancy_rent_ok', 'tenancy_since', 'tenancy_staff', 'unregister_device_token', 'verify_rent_certificate'
   ]);
 });
 

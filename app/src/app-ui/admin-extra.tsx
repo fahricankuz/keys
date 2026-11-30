@@ -1,5 +1,6 @@
 /* Yönetici paneli: genel bakış göstergeleri, mülk sahibi abonelikleri ve "Bize ulaş" talepleri. */
 import { ReactNode, useEffect, useState } from 'react';
+import { DateInput } from './datepick';
 import { Linking, View } from 'react-native';
 import Svg, { Circle, Line as SvgLine, Polygon, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 import { extendTrial, humanError, loadAdminEmails, loadCpi, loadKpis, loadSubscriptions, loadSupport, setCpi, setPlan, setSupportStatus } from '../domain/admin';
@@ -417,7 +418,7 @@ export function SubActions({ s, reload }: { s: any; reload: () => void }) {
               <Seg scroll value={sector} onChange={setSector} options={SECTORS().map((x: any) => [x.key, x.label] as [string, string])} />
             </View>
           ) : null}
-          {plan ? <Field label={t('Bitiş tarihi (YYYY-AA-GG, boş: süresiz)')} value={until} onChangeText={setUntil} placeholder="2027-12-31" maxLength={10} /> : null}
+          {plan ? <DateInput label={t('Bitiş tarihi (boş: süresiz)')} value={until} onChange={setUntil} optional /> : null}
         </>}
       {mode === 'plan' && plan ? (
         <View style={{ gap: 6 }}>

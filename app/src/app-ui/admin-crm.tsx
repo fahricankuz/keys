@@ -2,6 +2,7 @@
    Kaybedildi). Kart: kurum, paket × adet, potansiyel aylık getiri, takip uyarısı; sütunlar arasında taşıma. Kişi formu: bilgiler,
    tek tıkla Ara / WhatsApp / E-posta (panel penceresi), not geçmişi. Hatırlatmalar sunucuda (crm_reminders) yöneticilere gider. */
 import { useCallback, useEffect, useState } from 'react';
+import { DateInput } from './datepick';
 import { Linking, ScrollView, View } from 'react-native';
 import { t } from '../domain/i18n';
 import { humanError } from '../domain/backend';
@@ -84,7 +85,7 @@ function LeadForm({ init, notes, onDone, onClose }: { init: any; notes: any[]; o
         {f.plan === 'kurumsal'
           ? <View style={{ flexGrow: 1, flexBasis: 160 }}><Field label={t('Aylık tutar (₺, teklif)')} value={f.monthly_value} onChangeText={(v) => set('monthly_value', v.replace(/[^\d.,]/g, ''))} keyboardType="decimal-pad" /></View>
           : <View style={{ gap: 4 }}><Label>{t('Dönem')}</Label><Seg value={f.yearly ? 'y' : 'm'} onChange={(v) => set('yearly', v === 'y')} options={[['m', t('Aylık')], ['y', t('Yıllık')]]} /></View>}
-        <View style={{ flexGrow: 1, flexBasis: 160 }}><Field label={t('Sonraki takip (YYYY-AA-GG)')} value={f.next_at} onChangeText={(v) => set('next_at', v)} maxLength={10} /></View>
+        <View style={{ flexGrow: 1, flexBasis: 160 }}><DateInput label={t('Sonraki takip')} value={f.next_at} onChange={(v) => set('next_at', v)} optional /></View>
       </Row>
       <Text v="small" style={{ fontFamily: fonts.bodyBold }}>{p ? t('Potansiyel: {m} / ay · {y} / yıl', { m: tl(p.monthly), y: tl(p.yearly) }) : t('Potansiyel: Kurumsal için aylık tutarı gir.')}</Text>
       <View style={{ gap: 4 }}><Label>{t('Aşama')}</Label>

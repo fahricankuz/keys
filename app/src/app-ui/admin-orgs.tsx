@@ -1,6 +1,7 @@
 /* Yönetici paneli → Kurumlar: kurumsal müşteriyi açma, sektör ve modüller, sözleşme ve fatura bilgisi,
    master yönetici atama, askıya alma; kurumun yöneticileri ve rolleri (OrgManage). */
 import { useEffect, useState } from 'react';
+import { DateInput } from './datepick';
 import { Share, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { t, locale } from '../domain/i18n';
@@ -84,7 +85,7 @@ function OrgForm({ org, draft, done }: { org?: any; draft?: OrgDraft | null; don
       ) : null}
       <Row gap={10} wrap align="flex-end">
         <View style={{ flexGrow: 1, flexBasis: 160 }}><Field label={t('Birim sayısı (sözleşme)')} value={units} onChangeText={(x) => setUnits(x.replace(/\D/g, ''))} keyboardType="number-pad" placeholder={t('ör. 240')} /></View>
-        <View style={{ flexGrow: 1, flexBasis: 160 }}><Field label={t('Sözleşme bitişi (YYYY-AA-GG)')} value={until} onChangeText={setUntil} maxLength={10} placeholder="2027-12-31" /></View>
+        <View style={{ flexGrow: 1, flexBasis: 160 }}><DateInput label={t('Sözleşme bitişi')} value={until} onChange={setUntil} optional /></View>
       </Row>
       <Row gap={10} wrap align="flex-end">
         <View style={{ flexGrow: 1, flexBasis: 200 }}><Field label={t('Fatura unvanı')} value={title} onChangeText={setTitle} maxLength={160} /></View>
@@ -184,7 +185,7 @@ function OrgPayForm({ o, done }: { o: any; done: (msg?: string) => void }) {
         <View style={{ flexGrow: 1, flexBasis: 140 }}><Field label={t('Tutar (₺)')} value={amount} onChangeText={(x) => setAmount(x.replace(/[^\d.,]/g, ''))} keyboardType="decimal-pad" /></View>
         <View style={{ flexGrow: 1, flexBasis: 120 }}><Field label={t('Birim sayısı')} value={units} onChangeText={(x) => setUnits(x.replace(/\D/g, ''))} keyboardType="number-pad" /></View>
         <View style={{ flexGrow: 1, flexBasis: 120 }}><Field label={t('Dönem (YYYY-AA)')} value={period} onChangeText={setPeriod} maxLength={7} /></View>
-        <View style={{ flexGrow: 1, flexBasis: 150 }}><Field label={t('Son ödeme (YYYY-AA-GG)')} value={due} onChangeText={setDue} maxLength={10} /></View>
+        <View style={{ flexGrow: 1, flexBasis: 150 }}><DateInput label={t('Son ödeme')} value={due} onChange={setDue} optional /></View>
       </Row>
       {err ? <Text v="small" color={c.badInk}>{err}</Text> : null}
       <Row wrap>

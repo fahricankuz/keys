@@ -1,6 +1,7 @@
 /* Yönetici paneli: bir müşteri adına mülk ekleme (Kurumlar ve Kullanıcılar bölümlerinde ortak form).
    Sunucu: admin_add_property (supabase/schema.sql §20). Anahtar ekibi sözleşme / paket adedini aşabilir; form önceden uyarır. */
 import { useState } from 'react';
+import { DateInput } from './datepick';
 import { View } from 'react-native';
 import { adminAddProperty, humanError } from '../domain/admin';
 import { t } from '../domain/i18n';
@@ -52,8 +53,8 @@ export function AddProperty({ owner, count, limit, done }: { owner: { id: string
         <View style={{ flexGrow: 1, flexBasis: 150 }}><MoneyField label={t('Depozito')} value={f.deposit} onChange={set('deposit')} /></View>
       </Row>
       <Row gap={10} wrap>
-        <View style={{ flexGrow: 1, flexBasis: 200 }}><Field label={t('Sözleşme başı (YYYY-AA-GG)')} value={f.start} onChangeText={set('start')} autoCapitalize="none" /></View>
-        <View style={{ flexGrow: 1, flexBasis: 200 }}><Field label={t('Sözleşme sonu (YYYY-AA-GG)')} value={f.end} onChangeText={set('end')} autoCapitalize="none" /></View>
+        <View style={{ flexGrow: 1, flexBasis: 200 }}><DateInput label={t('Sözleşme başı')} value={f.start} onChange={set('start')} optional /></View>
+        <View style={{ flexGrow: 1, flexBasis: 200 }}><DateInput label={t('Sözleşme sonu')} value={f.end} onChange={set('end')} optional /></View>
       </Row>
       {err ? <Text v="small" color={c.badInk}>{err}</Text> : null}
       <Row>
