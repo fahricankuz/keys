@@ -2,6 +2,7 @@
    SiteAdminScreen: site yönetiminin ekranı (özet, daireler, tahakkuk, giderler, duyurular, talepler); sekmeler rol yetkisine göre.
    ResidentSiteScreen ("Sitem"): malik ya da kiracının dairesi, tahakkukları, dekont yükleme, duyurular ve yönetime talep. */
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { DateInput } from './datepick';
 import { useRouter } from 'expo-router';
 import { TextInput, View } from 'react-native';
 import { t } from '../domain/i18n';
@@ -418,7 +419,7 @@ function CashCard({ d, oid, can, reload, from, to, title }: { d: any; oid: strin
         <Stack gap={8}>
           <Row gap={10} wrap align="flex-end">
             <View style={{ flexGrow: 1, flexBasis: 140 }}><MoneyField label={t('Açılış bakiyesi (₺)')} value={amount} onChange={setAmount} /></View>
-            <View style={{ flexGrow: 1, flexBasis: 160 }}><Field label={t('Açılış günü (YYYY-AA-GG)')} value={on} onChangeText={setOn} maxLength={10} /></View>
+            <View style={{ flexGrow: 1, flexBasis: 160 }}><DateInput label={t('Açılış günü')} value={on} onChange={setOn} /></View>
           </Row>
           <Err e={err} />
           <Row wrap>
@@ -568,7 +569,7 @@ function Expenses({ d, oid, can, reload, onDistribute }: { d: any; oid: string; 
           <Row gap={10} wrap align="flex-end">
             {typed ? <View style={{ flexGrow: 2, flexBasis: 200 }}><Field label={t('Kalem')} value={e.cat} onChangeText={(v) => setE({ ...e, cat: v })} maxLength={60} placeholder={t('ör. Asansör bakımı')} /></View> : null}
             <View style={{ flexGrow: 1, flexBasis: 120 }}><MoneyField label={t('Tutar (₺)')} value={e.amount} onChange={(v) => setE({ ...e, amount: v })} /></View>
-            <View style={{ flexGrow: 1, flexBasis: 140 }}><Field label={t('Tarih (YYYY-AA-GG)')} value={e.spent_on} onChangeText={(v) => setE({ ...e, spent_on: v })} maxLength={10} /></View>
+            <View style={{ flexGrow: 1, flexBasis: 140 }}><DateInput label={t('Tarih')} value={e.spent_on} onChange={(v) => setE({ ...e, spent_on: v })} /></View>
           </Row>
           {!typed ? (
             <View style={{ gap: 4 }}>
@@ -958,7 +959,7 @@ function PayCharge({ x, done }: { x: any; done: () => void }) {
       <Text v="small" style={{ fontFamily: fonts.bodyXBold }}>{t('Dekont yükle (ücretsiz)')}</Text>
       <Row gap={10} wrap align="flex-end">
         <View style={{ flexGrow: 1, flexBasis: 140 }}><MoneyField label={t('Ödenen tutar (₺)')} value={amount} onChange={(v) => setAmount(v)} /></View>
-        <View style={{ flexGrow: 1, flexBasis: 140 }}><Field label={t('Ödeme tarihi (YYYY-AA-GG)')} value={date} onChangeText={setDate} maxLength={10} /></View>
+        <View style={{ flexGrow: 1, flexBasis: 140 }}><DateInput label={t('Ödeme tarihi')} value={date} onChange={setDate} /></View>
       </Row>
       <FileField label={t('Dekont (görsel ya da PDF)')} files={files} setFiles={setFiles} camera />
       <Err e={err} />

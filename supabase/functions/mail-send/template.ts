@@ -1,5 +1,6 @@
 // anahtar — gönderim kuyruğundaki e-postaların (mail_outbox) HTML'i: hesap silindi, ekibe paket seçimi, kurum yöneticisi daveti,
-// yatırımcı raporu özeti ("Mailime gönder"), yönetici panelinden yazılan ileti (admin_message), Havale/EFT ödeme bilgisi (havale_bilgi), duyuru (duyuru).
+// yatırımcı raporu özeti ("Mailime gönder"), yönetici panelinden yazılan ileti (admin_message), Havale/EFT ödeme bilgisi (havale_bilgi), duyuru (duyuru),
+// kiracıya kira karnesi (kira_karnesi).
 // Saf işlev (Deno ve Node'da çalışır; testler önizleme üretir). E-posta istemcileri için: tablo düzeni, satır içi stil, sistem yazı tipi.
 // Bütün e-postalar koyu başlık bandında koyu zeminli logoyla (anahtar-logo-mail-koyu.png) gelir; karanlık modda da bozulmaz.
 
@@ -145,6 +146,34 @@ export function renderOutbox(row: OutboxRow, appUrl?: string, contact = 'info@an
           rows: [['Tutar', tl(d.amount)], ['Ödeme kodu (açıklamaya)', String(d.ref ?? '')], ['Banka', String(d.bank ?? '')], ['Alıcı', String(d.holder ?? '')], ['IBAN', iban],
                  ['Paket bitişi', until]],
           note: [String(d.note ?? '').trim(), `Sorun olursa bu e-postayı yanıtlayabilir ya da ${contact} adresine yazabilirsin.`].filter(Boolean).join(' ') };
+    return { subject, html: layout(L), text: plain(L) };
+  }
+  if (row.kind === 'kira_karnesi') {
+    // Dönem kapanınca kiracıya kira karnesi (karne_issue). Yalnız gerçekler: dönem, ödenen ay, zamanında oranı, ortalama gecikme, depozito sonucu.
+    const tl = (n: unknown) => new Intl.NumberFormat(en ? 'en-GB' : 'tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 0 }).format(Number(n) || 0);
+    const day = (v: unknown) => (/^\d{4}-\d{2}-\d{2}/.test(String(v ?? '')) ? new Date(String(v).slice(0, 10) + 'T12:00:00Z').toLocaleDateString(en ? 'en-GB' : 'tr-TR', { timeZone: 'UTC' }) : '');
+    const code = String(d.code ?? '').replace(/[^A-Za-z0-9]/g, '');
+    const url = `${app}/belge?kod=${encodeURIComponent(code)}`;
+    const dep = (d.deposit ?? {}) as Record<string, any>;
+    const depText = dep.status === 'iade' ? (en ? `Refunded in full (${tl(dep.refunded)})` : `Tamamı iade edildi (${tl(dep.refunded)})`)
+      : dep.status === 'kesinti' ? (en ? `${tl(dep.refunded)} refunded, ${tl(dep.deducted)} deducted` : `${tl(dep.refunded)} iade edildi, ${tl(dep.deducted)} kesinti`)
+      : dep.status === 'kayit_yok' ? (en ? 'No refund recorded' : 'İade kaydı yok')
+      : (en ? 'No deposit taken' : 'Depozito alınmamış');
+    const rate = d.on_time_rate == null ? '' : en ? `${d.on_time_rate}%` : `%${d.on_time_rate}`;
+    const delay = Number(d.avg_delay) > 0 ? (en ? `${d.avg_delay} days` : `${String(d.avg_delay).replace('.', ',')} gün`) : '';
+    const period = [day(d.started_on), day(d.ended_on)].filter(Boolean).join(' – ');
+    subject = en ? `Your rent record is ready · ${d.property ?? ''}` : `Kira karnen hazır · ${d.property ?? ''}`;
+    L = en
+      ? { lang: lg, foot, title: 'Your rent record is ready',
+          lead: [first ? `Hi ${first},` : 'Hi,', `Your tenancy at ${d.property ?? ''} has ended. Your rent record, a summary of your payments during the tenancy, is ready. It belongs to you: only you can see it, and you can share its link if you want.`],
+          rows: [['Tenancy', period], ['Months paid', String(d.months ?? '')], ['Paid on time', rate], ['Average delay', delay], ['Deposit', depText], ['Verification code', code]],
+          button: { label: 'Open the record', url },
+          note: 'The record only uses rent payments approved in anahtar and the recorded deposit information; it contains no comments from the landlord. You can also find it under My past tenancies.' }
+      : { lang: lg, foot, title: 'Kira karnen hazır',
+          lead: [first ? `Merhaba ${first},` : 'Merhaba,', `${d.property ?? ''} kiracılığın sona erdi. Kiralama dönemindeki ödemelerinin özeti olan kira karnen hazır. Karne sana aittir: yalnız sen görürsün, istersen bağlantısını paylaşabilirsin.`],
+          rows: [['Dönem', period], ['Ödenen ay', String(d.months ?? '')], ['Zamanında ödeme', rate], ['Ortalama gecikme', delay], ['Depozito', depText], ['Doğrulama kodu', code]],
+          button: { label: 'Karneyi aç', url },
+          note: 'Karne yalnız anahtar’da onaylanmış kira ödemelerinden ve kayıtlı depozito bilgisinden oluşur; ev sahibinin yorumu yer almaz. Eski kiracılıklarım bölümünde de bulabilirsin.' };
     return { subject, html: layout(L), text: plain(L) };
   }
   if (row.kind === 'investor_report') {

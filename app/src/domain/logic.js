@@ -1,6 +1,7 @@
 /* Türetilmiş veriler: dönem hesabı, hatırlatmalar, raporlar, arama. */
 
 import { t } from './i18n.js';
+import { depositRefund, rentAtStart } from './deposit.js';
 import { S, ui, STEPS, isCommercial } from './state.js';
 import { stopajRate } from './tax.js';
 import { t0, iso, add, addM, mkey, between, daysTo, parse, fmt, fmtFull, monthName, monthYear, tl, match } from './util.js';
@@ -217,15 +218,17 @@ export function sum(list, f = x => x.amount){ return list.reduce((a, x) => a + (
 
 /* ---- çıkış ve depozito ---- */
 
+/** Çıkış hesabı (domain/deposit.js): yöntem çıkış kaydında (moveOut.method). Yöntemi olmayan eski çıkışlar "aynen iade" sayılır
+    (onaylanmış tutar değişmesin); yeni çıkışlar kira adedi yöntemiyle başlar. Teminat mektubunda tutar güncellenmez. */
 export function moveOutSummary(p){
   const mo = p.moveOut;
   const deducted = mo ? sum(mo.deductions || []) : 0;
   const deposit = Number(p.deposit) || 0;
-  return {
-    deposit, deducted,
-    refund: Math.max(0, deposit - deducted),
-    extra: Math.max(0, deducted - deposit)
-  };
+  const letter = p.depositKind === 'Teminat mektubu';
+  const rentStart = mo && Number(mo.rentStart) > 0 ? Number(mo.rentStart) : rentAtStart(p);
+  const r = depositRefund({ deposit, rentStart, rentNow: rentAt(p, (mo && mo.date) || iso(t0())), method: letter ? 'aynen' : ((mo && mo.method) || 'aynen'),
+    interest: mo ? mo.interest : 0, deductions: deducted });
+  return { ...r, deposit, deducted, rentStart, rentNow: rentAt(p, (mo && mo.date) || iso(t0())), letter };
 }
 
 export function openReqs(p){ return p.requests.filter(r => r.status < 3); }

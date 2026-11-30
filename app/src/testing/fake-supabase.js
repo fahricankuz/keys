@@ -1030,6 +1030,34 @@ export function createClient(url, key, opts){
         if (!m || (!m.is_master && !(role && (role.perms || []).includes('residents.manage')))) return { data:null, error:{ message:'Davet yetkin yok', code:'42501' } };
         return { data:r.code, error:null };
       }
+      // migration borc_devri + malik_degisimi (sadeleştirilmiş): ayrılan sakinin ödenmemiş borcu, seçim ('eski' / 'yeni') ve ayrılış;
+      // malik değişiminde aynı borç kararı, eski malikin bağlı mülkü çözülür ve yeni malik kaydı açılır. Dönem başlangıcı yok sayılır.
+      if (name === 'site_leave_preview' || name === 'site_resident_leave' || name === 'site_owner_change'){
+        const T = db.tables, r = T.site_residents.find(x => x.id === args.rid);
+        if (!r) return { data:null, error:{ message:'Bu işlem için yetkin yok', code:'42501' } };
+        const m = (T.org_members || []).find(x => x.org_id === r.org_id && x.user_id === me);
+        const role = m && !m.is_master ? (T.org_roles || []).find(x => x.id === m.role_id) : null;
+        if (!m || (!m.is_master && !(role && (role.perms || []).includes('residents.manage')))) return { data:null, error:{ message:'Bu işlem için yetkin yok', code:'42501' } };
+        if (name === 'site_owner_change' && r.role !== 'malik') return { data:null, error:{ message:'Yalnız malik kaydı için', code:'22023' } };
+        if (name === 'site_owner_change' && !String(args.new_name || '').trim()) return { data:null, error:{ message:'Yeni malikin adı gerekli', code:'22023' } };
+        const u = (T.site_units || []).find(x => x.id === r.unit_id) || {};
+        const rent = (k) => ['kira', 'ortak_gider', 'ciro'].includes(k);
+        const debts = (T.site_charges || []).filter(c => c.unit_id === r.unit_id && ['open', 'partial', 'rejected'].includes(c.status || 'open') && !c.owed_by_period
+          && (rent(c.kind) ? r.role === 'kiraci' : (u.payer || 'kiraci') === r.role))
+          .map(c => ({ id:c.id, month:c.month, kind:c.kind || 'aidat', title:c.title || '', due:Number(c.amount) - (c.status === 'partial' ? Number(c.paid_amount) || 0 : 0) }))
+          .sort((a, b) => a.month.localeCompare(b.month));
+        if (name === 'site_leave_preview') return { data:{ role:r.role, debts, total:debts.reduce((a, d) => a + d.due, 0) }, error:null };
+        if (debts.length && !['eski', 'yeni'].includes(args.debt)) return { data:null, error:{ message:'Ödenmemiş borç var: eski sakinde mi kalsın, yeni sakine mi geçsin? Seçim gerekli', code:'22023' } };
+        for (const d of debts){ const c = T.site_charges.find(x => x.id === d.id); if (args.debt === 'eski') c.owed_by_period = 'p-' + r.id; else c.carried = true; }
+        T.site_residents = T.site_residents.filter(x => x.id !== r.id);
+        if (name === 'site_resident_leave'){ persist(db); return { data:{ charges:debts.length, debt:args.debt || null }, error:null }; }
+        let un = 0;
+        for (const p of T.properties) if (r.user_id && p.owner_id === r.user_id && p.site_unit_id === r.unit_id){ p.site_unit_id = null; un++; }
+        const nr = { id:uuid(), org_id:r.org_id, unit_id:r.unit_id, user_id:null, role:'malik', name:String(args.new_name).trim(), phone:String(args.new_phone || '').trim(),
+          email:String(args.new_email || '').trim().toLowerCase(), lives_here:true, code:'S' + Math.random().toString(16).slice(2, 9).toUpperCase(), created_at:now() };
+        T.site_residents.push(nr); persist(db);
+        return { data:{ new_id:nr.id, charges:debts.length, unlinked:un }, error:null };
+      }
       // migration kimlik_bicimi / native push: cihaz anahtarı çağıranın hesabına yazılır (başka hesaptaki aynı anahtar taşınır); çıkışta silinir.
       if (name === 'register_device_token'){
         if (!me) return { data:null, error:{ message:'Oturum açılmamış', code:'42501' } };
@@ -1176,7 +1204,7 @@ export function createClient(url, key, opts){
         return { data:null, error:null };
       }
       // migration donemi_kapat: kiracılığı bitir, önceki dönemler ve arşiv (sadeleştirilmiş: dönem kaydı burada tutulur).
-      if (['tenancy_close','property_tenancies','my_past_tenancies','my_past_site_periods','tenancy_archive','site_period_archive'].includes(name)){
+      if (['tenancy_close','property_tenancies','my_past_tenancies','my_past_site_periods','tenancy_archive','site_period_archive','tenancy_karne'].includes(name)){
         const T = db.tables; T.tenancies = T.tenancies || [];
         const ok = (x) => { persist(db); return { data:x, error:null }; }, err = (m, code = '42501') => ({ data:null, error:{ message:m, code } });
         if (name === 'tenancy_close'){
@@ -1207,6 +1235,32 @@ export function createClient(url, key, opts){
           return ok({ tenancy:{ id:x.id, property_id:x.property_id, property:p.name, started_on:x.started_on, ended_on:x.ended_on, deposit:x.deposit },
             payments:T.payments.filter(y => y.property_id === x.property_id).map(y => ({ month:y.month, kind:y.kind || 'kira', status:y.status, amount:y.amount, paid_on:y.paid_on || null, receipt_path:null })),
             messages:[], requests:[], documents:[], inspect:x.inspect, move_out:x.move_out });
+        }
+        if (name === 'tenancy_karne'){
+          // migration kira_karnesi: yalnız dönemin kiracısı; kapalı dönemde karne (yoksa oluşur). Başkasına null.
+          const x = T.tenancies.find(y => y.id === args.tid);
+          if (!x || !x.tenants.includes(me) || x.status !== 'closed') return ok(null);
+          T.rent_certificates = T.rent_certificates || [];
+          let c = T.rent_certificates.find(r => r.kind === 'karne' && r.tenancy_id === x.id && r.tenant_id === me);
+          if (!c){
+            const p = T.properties.find(y => y.id === x.property_id) || {}, lp = T.profiles.find(y => y.id === p.owner_id) || {};
+            const due = Math.min(28, Math.max(1, Number(p.due_day) || 1)), fm = String(x.started_on).slice(0, 7), um = String(x.ended_on).slice(0, 7);
+            const delay = (y) => (y.paid_on ? Math.round((Date.parse(y.paid_on) - Date.parse(y.month + '-' + String(due).padStart(2, '0'))) / 86400000) : 0);
+            const rows = T.payments.filter(y => y.property_id === p.id && (y.kind || 'kira') === 'kira' && y.status === 'approved' && y.month >= fm && y.month <= um)
+              .sort((a, b) => a.month.localeCompare(b.month)).map(y => ({ month:y.month, amount:Number(y.amount), paid_on:y.paid_on || null, on_time:!!y.paid_on && delay(y) <= 0, delay:Math.max(0, delay(y)) }));
+            const late = rows.filter(r => r.delay > 0), ontime = rows.filter(r => r.on_time).length;
+            const taken = Number(x.deposit) || null, mo = x.move_out || {}, refunded = mo.refunded ? Number(mo.refunded.amount) : null;
+            const deducted = (mo.deductions || []).reduce((a, d) => a + (Number(d.amount) || 0), 0);
+            const short = (n) => { const w = String(n || '').trim().split(/\s+/); return w.length > 1 ? w.slice(0, -1).join(' ') + ' ' + w[w.length - 1][0] + '.' : w[0] || ''; };
+            const data = { type:'karne', tenant:name_(me), property:p.name, addr:p.addr, landlord:short(lp.name), started_on:x.started_on, ended_on:x.ended_on, from:fm, to:um,
+              rows, months:rows.length, on_time:ontime, on_time_rate:rows.length ? Math.round(100 * ontime / rows.length) : null, late:late.length,
+              avg_delay:late.length ? Math.round(10 * late.reduce((a, r) => a + r.delay, 0) / late.length) / 10 : null, total:rows.reduce((a, r) => a + r.amount, 0),
+              deposit:{ status: !taken ? 'yok' : refunded == null ? 'kayit_yok' : deducted > 0 ? 'kesinti' : 'iade', taken, refunded, refunded_on:mo.refunded ? mo.refunded.date : null, deducted },
+              issued_at:now() };
+            c = { code:Math.random().toString(16).slice(2, 12).toUpperCase().padEnd(10, '0'), kind:'karne', tenancy_id:x.id, property_id:p.id, tenant_id:me, from_month:fm, to_month:um, data, created_at:now() };
+            T.rent_certificates.push(c);
+          }
+          return ok(Object.assign({}, c.data, { code:c.code }));
         }
         return err('Arşiv bulunamadı', 'P0002');
       }

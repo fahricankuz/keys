@@ -71,7 +71,7 @@ export function bar(active) {
 export function foot() {
   return `<footer class="foot"><div class="wrap">
 <span>© ${new Date().getFullYear()} anahtar · Kiracı ile mülk sahibi aynı sayfada.</span>
-<nav aria-label="Alt bağlantılar"><a href="/">Ana sayfa</a><a href="/kira-artis-hesaplama">Kira artış hesaplama</a><a href="/blog/">Blog</a><a href="/destek/">Destek</a><a href="/kurumsal">Kurumsal</a><a href="/gizlilik/">Gizlilik ve KVKK</a><a href="/kosullar/">Kullanım koşulları</a><a href="mailto:info@anahtar.io">info@anahtar.io</a></nav>
+<nav aria-label="Alt bağlantılar"><a href="/">Ana sayfa</a><a href="/kira-artis-hesaplama">Kira artış hesaplama</a><a href="/depozito-hesaplama">Depozito hesaplama</a><a href="/blog/">Blog</a><a href="/destek/">Destek</a><a href="/kurumsal">Kurumsal</a><a href="/gizlilik/">Gizlilik ve KVKK</a><a href="/kosullar/">Kullanım koşulları</a><a href="mailto:info@anahtar.io">info@anahtar.io</a></nav>
 </div></footer>`;
 }
 
@@ -196,13 +196,15 @@ ${sorted.map(item).join('\n')}
 
 /** Hesaplama sayfasının içeriği gerçekten değiştiği tarih (derleme tarihi değil); sayfa içeriği değişince elle güncellenir. */
 const CALC_UPDATED = '2026-11-27';
+const DEPOSIT_UPDATED = '2026-11-29';
 function sitemap() {
   const file = join(PUB, 'sitemap.xml');
-  const keep = readFileSync(file, 'utf8').split('\n').filter((l) => l.includes('<url>') && !l.includes('/blog/') && !/\/(kira-artis-hesaplama|kurumsal|cozumler)/.test(l));
+  const keep = readFileSync(file, 'utf8').split('\n').filter((l) => l.includes('<url>') && !l.includes('/blog/') && !/\/(kira-artis-hesaplama|depozito-hesaplama|kurumsal|cozumler)/.test(l));
   const last = [...POSTS].map((p) => p.updated || p.date).sort().pop();
   const lines = [
     ...keep,
     `  <url><loc>${SITE}/kira-artis-hesaplama/</loc><lastmod>${CALC_UPDATED}</lastmod></url>`,
+    `  <url><loc>${SITE}/depozito-hesaplama/</loc><lastmod>${DEPOSIT_UPDATED}</lastmod></url>`,
     `  <url><loc>${SITE}/kurumsal/</loc></url>`,
     `  <url><loc>${SITE}/cozumler/</loc></url>`,
     ...SEGMENTS.map((x) => `  <url><loc>${SITE}/cozumler/${x}/</loc></url>`),
@@ -224,6 +226,7 @@ function llms() {
 - [Ana sayfa](${SITE}/): ürün özeti
 - [Çözümler](${SITE}/cozumler/): ${SEGMENTS.map((x) => seg[x]).join(', ')}
 - [Kira artış oranı hesaplama](${SITE}/kira-artis-hesaplama/): TÜİK 12 aylık ortalama TÜFE ile yasal zam tavanı
+- [Depozito iade hesaplama](${SITE}/depozito-hesaplama/): kira adedine göre güncel depozito, faiz ve kesintiler
 - [Kurumsal paket](${SITE}/kurumsal/)
 - [Destek merkezi](${SITE}/destek/)
 

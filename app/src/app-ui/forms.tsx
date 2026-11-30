@@ -7,6 +7,7 @@ import { Button, Field, PressScale, Text } from '../ui/kit';
 import { fonts, radius, useColors } from '../ui/theme';
 import { Icon, Muted, Row } from './blocks';
 import { Picked, pickDocument, pickImages, takePhoto } from './media';
+import { DateInput } from './datepick';
 
 export type Vals = Record<string, any>;
 
@@ -35,29 +36,9 @@ export function NumField({ label, v, set, k, hint }: { label: string; v: Vals; s
   return <MoneyField label={label} hint={hint} value={v[k]} onChange={(x) => set(k, x)} />;
 }
 
-/** Tarih: web'de yerel tarih seçici, cihazda GG.AA.YYYY maskeli metin (değer YYYY-AA-GG). */
-export function DateField({ label, v, set, k, max }: { label: string; v: Vals; set: (k: string, x: any) => void; k: string; max?: string }) {
-  const c = useColors();
-  if (Platform.OS === 'web') {
-    const El: any = 'input';
-    return (
-      <View style={{ gap: 8 }}>
-        <Text v="small" style={{ fontFamily: fonts.bodyBold }}>{label}</Text>
-        <El type="date" value={v[k] || ''} max={max} aria-label={label} onChange={(e: any) => set(k, e.target.value)}
-          style={{ minHeight: 50, borderRadius: radius.md, padding: '0 16px', color: c.ink, backgroundColor: c.surface, border: `1.5px solid ${c.line}`, fontFamily: fonts.body, fontSize: 16, boxSizing: 'border-box' }} />
-      </View>
-    );
-  }
-  const iso = String(v[k] || '');
-  const shown = iso ? iso.split('-').reverse().join('.') : '';
-  return (
-    <Field label={label} hint={t('GG.AA.YYYY')} value={shown} keyboardType="numeric" maxLength={10}
-      onChangeText={(x) => {
-        const d = x.replace(/\D/g, '').slice(0, 8);
-        const dd = d.slice(0, 2), mm = d.slice(2, 4), yy = d.slice(4, 8);
-        set(k, d.length === 8 ? `${yy}-${mm}-${dd}` : '');
-      }} />
-  );
+/** Tarih: takvimden seçilir (telefonda takvim penceresi, webde tarayıcının tarih seçicisi); değer YYYY-AA-GG. */
+export function DateField({ label, v, set, k, max, min, optional }: { label: string; v: Vals; set: (k: string, x: any) => void; k: string; max?: string; min?: string; optional?: boolean }) {
+  return <DateInput label={label} value={v[k] || ''} onChange={(x) => set(k, x)} max={max} min={min} optional={optional} />;
 }
 
 /** Kısa seçenek listesi: dokunmayla seçilen hap düğmeler. */
