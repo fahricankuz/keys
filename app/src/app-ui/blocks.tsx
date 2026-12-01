@@ -193,13 +193,16 @@ export function Seg({ options, value, onChange, scroll, wrap }: { options: [stri
   // Çok seçenekli şerit (ör. 12 ay) geniş ekranda da kaydırılır; tek parça şerit ekrandan taşmasın.
   const many = options.length > 6;
   const track = scroll && !phone && !wrap && !many;
+  // Sekmeler yalnız web'de satırı doldurur. Telefonda (Yoga) sarılan satırdaki büyüyen sekme, içeriğe göre daralan kapsayıcıda satır yüksekliğini
+  // sekme sayısı kadar şişirip altına boşluk bırakır (Özet para birimi şeridi, işletme projesi kalem seçimi; tests/telefon-duzen.spec.mjs).
+  const grow = Platform.OS === 'web' && !(scroll && !track);
   const items = options.map(([v, l]) => {
     const on = v === value;
     return (
       <PressScale key={v} onPress={() => onChange(v)} accessibilityRole="button" accessibilityState={{ selected: on }} scaleTo={0.96}
         wrapStyle={track ? { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 'max-content' as any } : undefined}
         style={{ paddingHorizontal: track ? 10 : 16, minHeight: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.ink : 'transparent',
-          borderWidth: track ? 0 : 1, borderColor: on ? c.ink : c.line, flexGrow: scroll && !track ? 0 : 1 }}>
+          borderWidth: track ? 0 : 1, borderColor: on ? c.ink : c.line, ...(grow ? { flexGrow: 1 } : null) }}>
         <Text v="small" numberOfLines={1} color={on ? c.bg : c.ink} style={{ fontFamily: fonts.bodyXBold, fontSize: track ? 13.5 : undefined }}>{l}</Text>
       </PressScale>
     );
@@ -215,9 +218,6 @@ export function Seg({ options, value, onChange, scroll, wrap }: { options: [stri
   );
   if (track) return <View style={{ flexDirection: 'row', gap: 2, padding: 4, borderRadius: radius.pill, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, minWidth: 'max-content' as any }}>{items}</View>;
   if (wrap) return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{items}</View>;
-  // Telefonda az seçenekli şerit (ör. TL / USD / EUR) tek satırda kalır, sarılmaz: iPhone'da sarılan satır + büyüyen sekmeler, içeriğe göre daralan bir
-  // sarmalayıcıda satırı üç satır yüksekliği sayıp altına boşluk bırakıyordu (tests/telefon-duzen.spec.mjs). Sekme adları tek satırdır, kısalır.
-  if (phone && options.length <= 4) return <View style={{ flexDirection: 'row', gap: 8 }}>{items}</View>;
   // Sığmayan seçenek ekrandan taşmaz, alt satıra geçer.
   return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{items}</View>;
 }
