@@ -10,7 +10,7 @@ import { humanError } from '../domain/backend';
 import { SITE_EXPENSE_CATS, budgetAidat, budgetTotal, saveBudget, addSupplement, unitLabel } from '../domain/site';
 import { tl } from '../domain/util';
 import { Button, Field, Text } from '../ui/kit';
-import { fonts, useColors } from '../ui/theme';
+import { fonts, useBreakpoint, useColors } from '../ui/theme';
 import { Card, H2, Label, Muted, Row, Seg } from './blocks';
 import { MoneyField } from './forms';
 import { Pill } from './org';
@@ -25,6 +25,7 @@ export function BudgetEditor({ oid, year, saved, done }: { oid: string; year: nu
   const [b, setB] = useState<any>(saved ? { ...saved, items: (saved.items || []).map((i: any) => ({ ...i, amount: String(i.amount) })) } : { year, method: 'share', note: '', approved_on: '', items: [{ cat: '', amount: '' }] });
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { phone } = useBreakpoint();   // telefonda kalem seçimi tek satırda kaydırılır (10 seçenek ekranı kaplamasın)
   const total = b.items.reduce((a: number, i: any) => a + num(i.amount), 0);
   const setItem = (i: number, patch: any) => setB({ ...b, items: b.items.map((x: any, j: number) => (j === i ? { ...x, ...patch } : x)) });
   return (
@@ -35,7 +36,7 @@ export function BudgetEditor({ oid, year, saved, done }: { oid: string; year: nu
         <Row key={i} gap={10} wrap align="flex-end">
           <View style={{ flexGrow: 2, flexBasis: 260, gap: 4 }}>
             <Label>{t('Gider kalemi')}</Label>
-            <Seg wrap value={it.cat} onChange={(v: any) => setItem(i, { cat: v })} options={[...SITE_EXPENSE_CATS(), ...(it.cat && !SITE_EXPENSE_CATS().includes(it.cat) ? [it.cat] : [])].map((k: string) => [k, k] as [string, string])} />
+            <Seg scroll={phone} wrap={!phone} value={it.cat} onChange={(v: any) => setItem(i, { cat: v })} options={[...SITE_EXPENSE_CATS(), ...(it.cat && !SITE_EXPENSE_CATS().includes(it.cat) ? [it.cat] : [])].map((k: string) => [k, k] as [string, string])} />
           </View>
           <View style={{ flexGrow: 1, flexBasis: 130 }}><MoneyField label={t('Yıllık tutar (₺)')} value={String(it.amount ?? '')} onChange={(v) => setItem(i, { amount: v })} /></View>
           {b.items.length > 1 ? <Button kind="quiet" title={t('Kalemi kaldır')} onPress={() => setB({ ...b, items: b.items.filter((_: any, j: number) => j !== i) })} /> : null}
@@ -118,12 +119,13 @@ export function SupplementForm({ oid, parent, done }: { oid: string; parent: any
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const { phone } = useBreakpoint();
   return (
     <Card gap={10} style={{ borderWidth: 0 }}>
       <Text v="body" style={{ fontFamily: fonts.bodyXBold }}>{t('Ek ödenek (yıl ortası ek maliyet)')}</Text>
       <Muted>{t('Onaylı işletme projesi doğrudan değişmez. Ek maliyeti buradan aç, oylamaya sun; kabul edilirse kalemin yıllık tutarına eklenir.')}</Muted>
       <Label>{t('Gider kalemi')}</Label>
-      <Seg wrap value={cat} onChange={(v: any) => setCat(v)} options={SITE_EXPENSE_CATS().map((k: string) => [k, k] as [string, string])} />
+      <Seg scroll={phone} wrap={!phone} value={cat} onChange={(v: any) => setCat(v)} options={SITE_EXPENSE_CATS().map((k: string) => [k, k] as [string, string])} />
       <MoneyField label={t('Ek tutar (₺)')} value={amount} onChange={setAmount} />
       <Field label={t('Gerekçe (isteğe bağlı)')} value={note} onChangeText={setNote} multiline maxLength={4000} placeholder={t('ör. Asansör revizyonu beklenenden pahalı çıktı')} />
       <Row wrap gap={8}>
