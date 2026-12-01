@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DateInput } from './datepick';
 import { useRouter } from 'expo-router';
-import { TextInput, View } from 'react-native';
+import { Linking, Platform, TextInput, View } from 'react-native';
 import { t } from '../domain/i18n';
 import { humanError, inviteLink, fileUrl } from '../domain/backend';
 import { myOrgs, orgCan, hasModule, sectorSections, PORTFOLIO_SECTORS } from '../domain/org';
@@ -85,7 +85,8 @@ function ChargeRow({ x, unit, can, reload, row, first }: { x: any; unit: any; ca
   const [opened, setOpened] = useState(!row || x.status === 'review');
   const [askDel, setAskDel] = useState(false);
   const act = async (fn: () => Promise<any>) => { setErr(null); try { await fn(); reload(); } catch (e) { setErr(humanError(e)); } };
-  const open = async () => { const u = await fileUrl('sb:' + x.receipt_path); if (u && typeof window !== 'undefined') window.open(u, '_blank'); };
+  // Web: yeni sekme; telefon: sistem görüntüleyicisi (telefonda window.open yoktur, düğme sessizce çalışmıyordu).
+  const open = async () => { const u = await fileUrl('sb:' + x.receipt_path); if (!u) return; if (Platform.OS === 'web') window.open(u, '_blank'); else Linking.openURL(u).catch(() => {}); };
   const head = unit ? unitLabel(unit) + ' · ' + kindLabel(x.kind, x.title) : kindLabel(x.kind, x.title);
   // Yöneticinin kendi dairesi (malik ya da kiracı olarak): kendi ödemesini onaylarken şeffaflık için etiket.
   const own = mySiteUnits().some((u: any) => u.unit_id === x.unit_id);

@@ -17,10 +17,11 @@ import { can } from './team.js';
 import { fileName, slug } from './files.js';
 import { toCsv, toXlsx } from './sheet.js';
 import { host } from './host.js';
+import { logCaught } from './logs.js';
 import { toApp } from './nav.js';
 import { iso, t0, parse, fmtFull, monthYear, tl, daysTo, uid, percent } from './util.js';
 import { formatAddress } from './address.js';
-import { openInspectReport } from './inspect-html.js';
+import { openInspectReport, inspectHtml } from './inspect-html.js';
 import { normalizeIban } from './iban.js';
 
 /** Mülk kaydı. Kimlik kullanıcı girdisinden (d.pid, d.updateId) gelebilir; "__proto__" gibi adlar Object.prototype'a çözülüp
@@ -392,22 +393,29 @@ export const A = {
     });
   },
   nudgeInspect: () => notify({ title:t('Hatırlatma gönderildi'), body:t('Karşı tarafa tutanağı onaylaması için bildirim gitti.'), icon:'doc' }),
-  /** Giriş tutanağı: web'de A4 belge ("PDF olarak kaydet"), telefonda metin dökümü. */
+  /** Giriş tutanağı: web'de A4 belge ("PDF olarak kaydet"), telefonda belge dosyası olarak paylaşılır (Dosyalara kaydet, e-posta…); olmazsa metin dökümü. */
   exportInspect: async d => {
     const p = P(d.pid);
+    const data = async () => {
+      const rooms = p.inspect.rooms || [];
+      const urls = await Promise.all(rooms.map(r => Promise.all((r.shots || []).map(v => backend.fileUrl(v).catch(() => null)))));
+      const who = list => ({ name:(list || []).map(x => x.name).filter(Boolean).join(', '), phone:(list && list[0] && list[0].phone) || '' });
+      return { name:p.name, addr:p.addr, type:p.type, area:p.area, landlord:p.landlord || {}, tenant:who(p.tenants),
+               inspect:p.inspect, urls, docs:p.docs || [], generated:new Date() };
+    };
     if (Platform.OS === 'web' && typeof window !== 'undefined'){
       try {
-        const ok = await openInspectReport(async () => {
-          const rooms = p.inspect.rooms || [];
-          const urls = await Promise.all(rooms.map(r => Promise.all((r.shots || []).map(v => backend.fileUrl(v).catch(() => null)))));
-          const who = list => ({ name:(list || []).map(x => x.name).filter(Boolean).join(', '), phone:(list && list[0] && list[0].phone) || '' });
-          return { name:p.name, addr:p.addr, type:p.type, area:p.area, landlord:p.landlord || {}, tenant:who(p.tenants),
-                   inspect:p.inspect, urls, docs:p.docs || [], generated:new Date() };
-        }, { print:true });
+        const ok = await openInspectReport(data, { print:true });
         if (!ok) notify({ title:t('Yeni sekme açılamadı'), body:t('Tarayıcının açılır pencere engelini kaldırıp yeniden dene.'), icon:'doc' }, false);
       } catch (e){ failed(t('Tutanak hazırlanamadı'), e); }
       return;
     }
+    // Telefon: pencere yok; belge dosya olarak paylaşım penceresine verilir.
+    try {
+      const html = inspectHtml(await data(), { origin:'https://anahtar.io' });
+      const name = 'giris-tutanagi-' + String(d.pid || 'belge').replace(/[^A-Za-z0-9]/g, '').slice(0, 8) + '.html';
+      if (await host.saveFile(name, new TextEncoder().encode(html), 'text/html') !== false) return;
+    } catch (e){ logCaught('Tutanak dosyası hazırlanamadı', e); }
     const body = p.name+' · '+p.addr+('\n'+t('Giriş tutanağı ·')+' ')+fmtFull(new Date())+'\n\n' +
       p.inspect.rooms.map(r => '- '+r.n+': '+t('{n} fotoğraf', { n:(r.photos||0)+(r.shots||[]).length })+(r.note ? ' · '+r.note : '') +
         (r.caps || []).map((c, j) => c ? '\n    '+(j + 1)+'. '+c : '').join('')).join('\n') +
