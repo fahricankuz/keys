@@ -10,7 +10,7 @@ const TABLES = ['profiles','properties','property_shared','memberships','invites
                 'requests','messages','documents','expenses','notifications','push_subscriptions','subscriptions','device_tokens','admins','reviews','bans','admin_audit',
                 'organizations','org_roles','org_members','org_invites',
                 'site_units','site_residents','site_charges','site_expenses','site_announcements','site_requests','site_budgets','site_turnovers','site_rent_changes','site_auto','site_meetings','site_meeting_replies','site_polls','site_votes','site_documents','site_investor_notes','mail_outbox','site_cash','site_recurring_expenses',
-                'site_projects','site_project_updates','site_request_messages','site_project_costs','site_contracts','site_bank_txns','rent_bank_txns',
+                'site_projects','site_project_updates','site_request_messages','site_project_costs','site_contracts','site_bank_txns','rent_bank_txns','site_unit_leases',
                 'app_config','fx_rates','legal_requests','legal_notes','client_errors','function_logs','content_reports','user_blocks','customer_contacts','rent_certificates','admin_costs','admin_revenue_months','crm_leads','crm_notes','admin_emails','pay_accounts','corp_payments','mail_outbox','announcements','announcement_recipients','corp_bank_txns'];
 
 /** Açıklama kodu (migration havale_bilgileri → gen_pay_code): 6 karakter, karışan harf/rakam yok. */
@@ -1032,7 +1032,8 @@ export function createClient(url, key, opts){
       }
       // migration borc_devri + malik_degisimi (sadeleştirilmiş): ayrılan sakinin ödenmemiş borcu, seçim ('eski' / 'yeni') ve ayrılış;
       // malik değişiminde aynı borç kararı, eski malikin bağlı mülkü çözülür ve yeni malik kaydı açılır. Dönem başlangıcı yok sayılır.
-      if (name === 'site_leave_preview' || name === 'site_resident_leave' || name === 'site_owner_change'){
+      // + migration ticari_cikis: birimin son kiracısı ayrılırken sözleşme ve depozito site_unit_leases'e yazılır, birimde tarihler ve depozito boşalır.
+      if (name === 'site_leave_preview' || name === 'site_resident_leave' || name === 'site_owner_change' || name === 'site_tenant_moveout'){
         const T = db.tables, r = T.site_residents.find(x => x.id === args.rid);
         if (!r) return { data:null, error:{ message:'Bu işlem için yetkin yok', code:'42501' } };
         const m = (T.org_members || []).find(x => x.org_id === r.org_id && x.user_id === me);
@@ -1046,11 +1047,32 @@ export function createClient(url, key, opts){
           && (rent(c.kind) ? r.role === 'kiraci' : (u.payer || 'kiraci') === r.role))
           .map(c => ({ id:c.id, month:c.month, kind:c.kind || 'aidat', title:c.title || '', due:Number(c.amount) - (c.status === 'partial' ? Number(c.paid_amount) || 0 : 0) }))
           .sort((a, b) => a.month.localeCompare(b.month));
-        if (name === 'site_leave_preview') return { data:{ role:r.role, debts, total:debts.reduce((a, d) => a + d.due, 0) }, error:null };
+        const others = T.site_residents.filter(x => x.unit_id === r.unit_id && x.role === 'kiraci' && x.id !== r.id).length;
+        const lease = r.role === 'kiraci' && (u.lease_start || u.lease_end || u.deposit_amount != null)
+          ? { rent:u.rent ?? null, currency:u.currency || 'TRY', turnover_rate:u.turnover_rate ?? null, lease_start:u.lease_start || null, lease_end:u.lease_end || null,
+              deposit_amount:u.deposit_amount ?? null, deposit_currency:u.deposit_currency || 'TRY', deposit_kind:u.deposit_kind || 'nakit', deposit_on:u.deposit_on || null,
+              deposit_bank:u.deposit_bank || '', deposit_until:u.deposit_until || null, deposit_returned_on:u.deposit_returned_on || null, deposit_returned:u.deposit_returned ?? null,
+              deposit_cut_reason:u.deposit_cut_reason || '', rent_start:(u.lease_start || u.deposit_on) ? u.rent ?? null : null, others } : null;
+        if (name === 'site_leave_preview') return { data:{ role:r.role, debts, total:debts.reduce((a, d) => a + d.due, 0), lease }, error:null };
+        if (name === 'site_tenant_moveout' && r.role !== 'kiraci') return { data:null, error:{ message:'Çıkış yalnız kiracı kaydı için', code:'22023' } };
         if (debts.length && !['eski', 'yeni'].includes(args.debt)) return { data:null, error:{ message:'Ödenmemiş borç var: eski sakinde mi kalsın, yeni sakine mi geçsin? Seçim gerekli', code:'22023' } };
         for (const d of debts){ const c = T.site_charges.find(x => x.id === d.id); if (args.debt === 'eski') c.owed_by_period = 'p-' + r.id; else c.carried = true; }
+        let lid = null;
+        if (name === 'site_tenant_moveout' && lease){
+          const i = args.info || {}, cash = u.deposit_amount != null && (u.deposit_kind || 'nakit') === 'nakit';
+          T.site_unit_leases = T.site_unit_leases || [];
+          lid = uuid();
+          const { others: _o, ...snap } = lease;
+          T.site_unit_leases.push({ id:lid, org_id:r.org_id, unit_id:r.unit_id, period_id:'p-' + r.id, tenant:r.name, ...snap, aidat:u.aidat ?? null,
+            deposit_method:cash ? (i.deposit_method || null) : null, deposit_interest:cash ? Number(i.deposit_interest) || 0 : 0, deposit_deducted:Number(i.deposit_deducted) || 0,
+            deposit_refund:cash ? ('deposit_refund' in i ? i.deposit_refund : u.deposit_returned ?? null) : null,
+            deposit_returned_on:'deposit_returned_on' in i ? i.deposit_returned_on || null : u.deposit_returned_on || null,
+            deposit_cut_reason:'deposit_cut_reason' in i ? i.deposit_cut_reason || '' : u.deposit_cut_reason || '', handover_on:i.handover_on || null, handover_note:i.handover_note || '', ended_at:now(), created_at:now() });
+          Object.assign(u, { lease_start:null, lease_end:null, deposit_amount:null, deposit_currency:'TRY', deposit_kind:'nakit', deposit_on:null, deposit_bank:'',
+            deposit_until:null, deposit_returned_on:null, deposit_returned:null, deposit_cut_reason:'' });
+        }
         T.site_residents = T.site_residents.filter(x => x.id !== r.id);
-        if (name === 'site_resident_leave'){ persist(db); return { data:{ charges:debts.length, debt:args.debt || null }, error:null }; }
+        if (name === 'site_resident_leave' || name === 'site_tenant_moveout'){ persist(db); return { data:{ charges:debts.length, debt:args.debt || null, ...(name === 'site_tenant_moveout' ? { lease:lid } : {}) }, error:null }; }
         let un = 0;
         for (const p of T.properties) if (r.user_id && p.owner_id === r.user_id && p.site_unit_id === r.unit_id){ p.site_unit_id = null; un++; }
         const nr = { id:uuid(), org_id:r.org_id, unit_id:r.unit_id, user_id:null, role:'malik', name:String(args.new_name).trim(), phone:String(args.new_phone || '').trim(),

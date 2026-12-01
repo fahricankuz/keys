@@ -18,6 +18,7 @@ import { Card, Empty, FileLink, H2, Items, KV, LI, Muted, Note, Row, Stack } fro
 import { useSheet } from './overlays';
 import { useGo } from './sections';
 import { KarneCard } from './certificate';
+import { LeaseSummary } from './site-moveout';
 
 const day = (v: any) => (v ? fmtFull(parse(String(v).slice(0, 10))) : '—');
 
@@ -207,6 +208,7 @@ function SiteArchive({ id }: { id: string }) {
             right={<Text v="small" style={{ fontFamily: fonts.bodyBold }}>{tl(x.amount)}</Text>} />)} /> : <Muted>{t('Kayıt yok.')}</Muted>}
         {a.charges.filter((x: any) => x.receipt_path).map((x: any) => <FileLink key={'r' + x.month + x.kind} path={x.receipt_path} label={t('Dekont') + ' · ' + monthYear(x.month)} />)}
       </Card>
+      {a.lease ? <Card gap={6}><H2>{t('Sözleşme ve depozito')}</H2><LeaseSummary l={a.lease} /></Card> : null}
       {a.documents.length ? <Card gap={8}><H2>{t('Belgeler')}</H2>{a.documents.map((d: any) => <FileLink key={d.path || d.title} path={d.path} label={d.title} />)}</Card> : null}
     </Stack>
   );
