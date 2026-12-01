@@ -117,3 +117,26 @@ test('koyu kartın deseni kartın tamamını kaplar (kenar boşluğuna göre kü
   oldHero.calculateLayout(undefined, undefined, Direction.LTR);
   expect(box(oldSvg).w).toBe(350 - 2 * L.HERO_PAD);
 });
+
+/** Seçim şeridi (Seg): 3 sekme (flexGrow 1, en az 40 yüksekliğinde, dış katman satır yönlü); sarmalayıcı içeriğe göre daralır (alignSelf flex-start). */
+function seg(wrap) {
+  const item = (w) => {
+    const inner = node({ flexGrow: 1, flexShrink: 1, minHeight: 40, paddingHorizontal: 16, borderWidth: 1 }, [text('x'.repeat(w))]);
+    return node({ flexGrow: 1, flexDirection: 'row' }, [inner]);
+  };
+  const row = node({ flexDirection: 'row', ...(wrap ? { flexWrap: 'wrap' } : {}), gap: 8 }, [item(6), item(7), item(7)]);
+  const holder = node({ alignSelf: 'flex-start' }, [row]);
+  const hero = node({ height: 100 });
+  const page = node({ width: 390, paddingHorizontal: 16, gap: 14 }, [holder, hero]);
+  page.calculateLayout(undefined, undefined, Direction.LTR);
+  return { holder: box(holder), hero: box(hero) };
+}
+
+test('Özet para birimi şeridi telefonda 40 yüksekliğinde kalır, altında boşluk açılmaz', () => {
+  const now = seg(false);   // app-ui/blocks.tsx Seg: telefonda ≤4 seçenek sarılmaz
+  expect(now.holder.h).toBe(40);
+  expect(now.hero.y).toBe(now.holder.h + 14);
+  // Eski kalıp (sarılan satır) aynı ayarla bozuk: şerit üç satır sayılır, altında boşluk kalır (ekran görüntüsündeki hata).
+  const old = seg(true);
+  expect(old.holder.h).toBeGreaterThan(100);
+});
