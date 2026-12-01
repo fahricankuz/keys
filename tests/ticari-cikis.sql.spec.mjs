@@ -81,31 +81,53 @@ test('çıkış: sözleşme ve depozito geçmişe yazılır, birimde tarihler ve
   await as(M);
   expect((await q(`select id from public.site_unit_leases where unit_id = $1`, [unit])).length).toBe(1);
   expect(await tryCall(db, `insert into public.site_unit_leases (org_id, unit_id) values ($1, $2)`, [org, unit])).toMatch(/row-level security|permission denied/);
-  expect((await q(`update public.site_unit_leases set tenant = 'x' returning id`)).length).toBe(0);
+  expect(await tryCall(db, `update public.site_unit_leases set tenant = 'x'`)).toMatch(/permission denied/);
+  expect(await tryCall(db, `delete from public.site_unit_leases`)).toMatch(/permission denied/);
 });
 
-test('yeni kiracı eski sözleşmeyi görmez; teminat mektubunda yöntem ve tutar yazılmaz; son kiracı değilse geçmiş yazılmaz; borç kararı zorunlu', async () => {
+test('yeni kiracı eski sözleşmeyi görmez; teminat mektubunda yöntem ve tutar yazılmaz; başka kiracı kaydı varken sözleşme sürüyorsa birime dokunulmaz; borç kararı zorunlu', async () => {
   await as(M);
   await q(`update public.site_units set lease_start = '2026-12-01', deposit_amount = 100000, deposit_kind = 'teminat', deposit_bank = 'Banka', deposit_until = '2027-12-01' where id = $1`, [unit]);
   const rX = await addResident('kiraci', 'Yeni Mağaza', ID.X);
   await as(ID.X);
   expect((await q(`select id from public.site_unit_leases`)).length).toBe(0);
 
-  // Aynı birimde ikinci kiracı kişisi varken ilk kişinin ayrılışı sözleşmeyi kapatmaz.
+  // Aynı birimde ikinci kiracı kaydı varken önizleme bunu söyler; "sözleşme sürüyor" (site_resident_leave) birime dokunmaz.
   const rY = await addResident('kiraci', 'Yeni Mağaza ortak', null);
   await as(M);
-  expect((await q(`select public.site_leave_preview($1) p`, [rY]))[0].p.lease).toBeNull();
-  const [{ r: r1 }] = await q(`select public.site_tenant_moveout($1, null, '{}') r`, [rY]);
-  expect(r1.lease).toBeNull();
+  expect((await q(`select public.site_leave_preview($1) p`, [rY]))[0].p.lease).toMatchObject({ others: 1, deposit_kind: 'teminat' });
+  await q(`select public.site_resident_leave($1)`, [rY]);
   expect(Number((await q(`select count(*) n from public.site_unit_leases where unit_id = $1`, [unit]))[0].n)).toBe(1);
+  expect((await q(`select deposit_amount from public.site_units where id = $1`, [unit]))[0].deposit_amount).not.toBeNull();
 
   await q(`insert into public.site_charges (org_id, unit_id, month, kind, amount, status) values ($1, $2, '2027-01', 'kira', 30000, 'open')`, [org, unit]);
   expect(await tryCall(db, `select public.site_tenant_moveout($1, null, '{"deposit_method":"oran","deposit_refund":1}')`, [rX])).toMatch(/Seçim gerekli/);
   expect(Number((await q(`select count(*) n from public.site_unit_leases where unit_id = $1`, [unit]))[0].n)).toBe(1);   // başarısız deneme yazmaz
+  await q(`update public.site_units set deposit_returned_on = '2027-01-15' where id = $1`, [unit]);
+  expect((await q(`select public.site_leave_preview($1) p`, [rX]))[0].p.lease.others).toBe(0);
   const [{ r }] = await q(`select public.site_tenant_moveout($1, 'eski', '{"deposit_method":"oran","deposit_refund":1,"deposit_returned_on":"2027-02-01"}') r`, [rX]);
   expect(r).toMatchObject({ charges: 1, debt: 'eski' });
   await reset();
   const [l] = await q(`select *, deposit_returned_on::text ret from public.site_unit_leases where unit_id = $1 order by ended_at desc, created_at desc limit 1`, [unit]);
   expect(l).toMatchObject({ tenant: 'Yeni Mağaza', deposit_kind: 'teminat', deposit_bank: 'Banka', deposit_method: null, deposit_refund: null });
   expect(l.ret).toBe("2027-02-01");
+});
+
+test('mektup iade edilmeden kapanan sözleşme: boş gönderilen iade günü birimdekinin yerine geçer; bitiş hatırlatması geçmişten sürer', async () => {
+  await as(M);
+  await q(`update public.site_units set lease_start = '2027-03-01', deposit_amount = 50000, deposit_kind = 'teminat', deposit_bank = 'Banka',
+    deposit_until = '2027-06-30', deposit_returned_on = '2027-03-02' where id = $1`, [unit]);
+  const rZ = await addResident('kiraci', 'Üçüncü Mağaza', null);
+  await as(M);
+  await q(`select public.site_tenant_moveout($1, 'eski', '{"deposit_returned_on":null,"deposit_cut_reason":""}')`, [rZ]);
+  await reset();
+  const [l] = await q(`select id, deposit_returned_on from public.site_unit_leases where tenant = 'Üçüncü Mağaza'`);
+  expect(l.deposit_returned_on).toBeNull();
+  const nots = async () => Number((await q(`select count(*) n from public.notifications where tag like 'deposit-' || $1 || '-%'`, [l.id]))[0].n);
+  expect(await nots()).toBe(0);
+  await q(`select public.site_deposit_reminders('2027-05-31')`);
+  expect(await nots()).toBeGreaterThan(0);
+  const [{ title, body }] = await q(`select title, body from public.notifications where tag like 'deposit-' || $1 || '-%' limit 1`, [l.id]);
+  expect(title).toMatch(/30 gün sonra bitiyor/);
+  expect(body).toMatch(/Üçüncü Mağaza ayrıldı/);
 });

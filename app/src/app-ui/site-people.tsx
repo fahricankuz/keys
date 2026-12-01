@@ -50,13 +50,15 @@ export function SitePersonSheet({ oid, org, unit, commercial, person, manage, re
   // Ayrılış ve borç devri (Aşama 5a): borç varsa "eski sakinde kalsın" ya da "yeni sakine geçsin" seçilmeden kaydedilmez (varsayılan yok).
   const [leave, setLeave] = useState<any>(null);
   const [choice, setChoice] = useState<'' | 'eski' | 'yeni'>('');
-  // Ticari çıkış (Aşama 5c + 5d): birimin son kiracısıysa ve birimde sözleşme ya da depozito varsa teslim ve depozito sonucu da sorulur.
+  // Ticari çıkış (Aşama 5c + 5d): birimde sözleşme ya da depozito varsa "sözleşme bitti mi, sürüyor mu" sorulur (varsayılan yok);
+  // bittiyse teslim ve depozito sonucu da girilir ve sözleşme birimin geçmişine yazılır; sürüyorsa yalnız kişi kaldırılır.
   const [mo, setMo] = useState<MoveOutInfo | null>(null);
+  const [ends, setEnds] = useState<'' | 'bitti' | 'suruyor'>('');
   const startLeave = async () => {
     setErr(null);
     try {
       const pv = await leavePreview(p.id);
-      if (pv && pv.lease) { setLeave(pv); setChoice(''); setMo(moveOutStart(pv.lease)); return; }
+      if (pv && pv.lease) { setLeave(pv); setChoice(''); setEnds(''); setMo(moveOutStart(pv.lease)); return; }
       if (pv && pv.debts && pv.debts.length) { setLeave(pv); setChoice(''); setMo(null); return; }
       if (!(await host.ask({ title: t('{name} kaldırılsın mı?', { name: p.name || '—' }), body: inviteState(p) === 'linked' ? t('Hesabının bu kayıtla bağı kopar.') : t('Davet kodu geçersiz olur.'), ok: t('Kaldır'), danger: true }))) return;
       if (pv) await leaveResident(p.id, null); else await deleteResident(p.id);
@@ -66,7 +68,7 @@ export function SitePersonSheet({ oid, org, unit, commercial, person, manage, re
   const finishLeave = async () => {
     setBusy(true); setErr(null);
     try {
-      if (leave && leave.lease && mo) await moveOutTenant(p.id, choice || null, moveOutPayload(leave.lease, mo));
+      if (leave && leave.lease && mo && ends === 'bitti') await moveOutTenant(p.id, choice || null, moveOutPayload(leave.lease, mo));
       else await leaveResident(p.id, choice);
       reload(); close();
     } catch (e) { setErr(humanError(e)); }
@@ -164,7 +166,18 @@ export function SitePersonSheet({ oid, org, unit, commercial, person, manage, re
       {manage && leave ? (
         <View style={{ gap: 10, borderWidth: 1, borderColor: c.line, borderRadius: radius.md, padding: 14 }}>
           <Text v="small" style={{ fontFamily: fonts.bodyBold }}>{sale ? t('Malik değişimi') : leave.lease ? t('Kiracı çıkışı') : t('Ayrılış ve borç')}</Text>
-          {!sale && leave.lease && mo ? <MoveOutFields lease={leave.lease} f={mo} set={setMo} /> : null}
+          {!sale && leave.lease ? (
+            <>
+              <Text v="small">{t('Sözleşme bitti mi?')}</Text>
+              <Row gap={6} wrap>
+                <Pill label={t('Sözleşme bitti, kiracı çıkıyor')} on={ends === 'bitti'} onPress={() => setEnds('bitti')} />
+                <Pill label={t('Sözleşme sürüyor, yalnız kişiyi kaldır')} on={ends === 'suruyor'} onPress={() => setEnds('suruyor')} />
+              </Row>
+              {Number(leave.lease.others) > 0 && !ends ? <Muted>{t('Bu birimde başka kiracı kaydı da var. Sözleşme onlarla sürüyorsa "Sözleşme sürüyor"u seç.')}</Muted> : null}
+              {ends === 'suruyor' ? <Muted>{t('Birimdeki sözleşme ve depozito olduğu gibi kalır.')}</Muted> : null}
+              {ends === 'bitti' && mo ? <MoveOutFields lease={leave.lease} f={mo} set={setMo} /> : null}
+            </>
+          ) : null}
           {sale ? (
             <>
               <Muted>{t('{name} malikliği sona erer ve arşivi açılır; siteye bağlı mülkünün bağlantısı kalkar. Dairedeki kiracı etkilenmez. Yeni malik eski ayları görmez.', { name: p.name || '—' })}</Muted>
@@ -189,8 +202,8 @@ export function SitePersonSheet({ oid, org, unit, commercial, person, manage, re
           <Row gap={8} wrap>
             {sale
               ? <Button title={t('Malik değişimini kaydet')} disabled={!nf.name.trim() || (debts.length > 0 && !choice)} loading={busy} onPress={finishSale} />
-              : <Button title={t('Ayrılışı kaydet')} disabled={(debts.length > 0 && !choice) || (!!leave.lease && !(mo && mo.handover_on))} loading={busy} onPress={finishLeave} />}
-            <Button kind="quiet" title={t('Vazgeç')} onPress={() => { setLeave(null); setSale(false); setMo(null); }} />
+              : <Button title={t('Ayrılışı kaydet')} disabled={(debts.length > 0 && !choice) || (!!leave.lease && (!ends || (ends === 'bitti' && !(mo && mo.handover_on))))} loading={busy} onPress={finishLeave} />}
+            <Button kind="quiet" title={t('Vazgeç')} onPress={() => { setLeave(null); setSale(false); setMo(null); setEnds(''); }} />
           </Row>
         </View>
       ) : null}

@@ -12648,14 +12648,17 @@ grant execute on function public.site_owner_change(uuid, text, text, text, text)
 -- ===== migration: 20261201102409_ticari_cikis.sql =====
 -- ticari çıkış ve birim sözleşme geçmişi (Aşama 5c + 5d: AVM, depo, GYO; kira ya da depozito tutulan her birim)
 -- Bugün birimin kira, sözleşme tarihleri, artış, KDV/stopaj ve depozito bilgisi birim satırında duruyor; yeni kiracı gelince üzerine
--- yazılıyordu. Artık birimin son kiracısı ayrılırken (site_tenant_moveout) sözleşme ve depozito bilgisi site_unit_leases'e kopyalanır,
+-- yazılıyordu. Artık yönetim kiracıyı kaldırırken "Sözleşme bitti" derse (site_tenant_moveout) sözleşme ve depozito bilgisi site_unit_leases'e kopyalanır,
 -- teslim tarihi / notu ve depozito sonucu (kira adedi ya da aynen iade; teminat mektubu ve blokede serbest bırakma) aynı kayda yazılır.
 -- Sonra birimde sözleşme tarihleri ve depozito boşalır; kira, para birimi, ciro oranı, artış ve KDV/stopaj yeni kiracı için öneri olarak kalır
 -- (2026-12-01 planı; Fahri "başla" dedi).
 -- Görünürlük: kurum üyeleri ve yönetici tüm geçmişi görür; ayrılan kiracı yalnız kendi kaydını arşivinde (site_period_archive → lease) görür;
 -- yeni kiracı eskileri görmez. Borç kararı Aşama 5a'daki gibi (site_resident_leave).
--- Depozito kira adedi yönteminde girişteki kira: sözleşme başlangıcından sonraki ilk kira değişikliğinin eski tutarı, yoksa güncel kira
--- (site_unit_rent_at). Hesap istemcide domain/deposit.js ile yapılır (mülkteki çıkışla aynı kural); sunucu sonucu ve yöntemi saklar.
+-- "Sözleşme sürüyor" derse (kayıt düzeltmesi, kişi değişikliği) eskisi gibi yalnız kişi ayrılır (site_resident_leave), birime dokunulmaz.
+-- Birimde başka kiracı kaydı olsa da seçilebilir (yeni kiracı önce eklenip eskisi sonra çıkarıldığında geçmiş kaybolmasın).
+-- Teminat mektubu iade edilmeden kapanan sözleşmede mektup bitiş hatırlatması geçmiş kaydından sürer (site_deposit_reminders).
+-- Depozito kira adedi yönteminde girişteki kira: başlangıç (sözleşme başlangıcı, yoksa depozitonun alındığı gün, yoksa sakin dönemi) sonrası
+-- ilk kira değişikliğinin eski tutarı, değişiklik yoksa güncel kira; hiç tarih yoksa bilinmez (aynen iade) (site_unit_rent_at). Hesap istemcide domain/deposit.js ile yapılır (mülkteki çıkışla aynı kural); sunucu sonucu ve yöntemi saklar.
 -- Yeni tablo ve işlevler; site_leave_preview yalnız yeni bir alan ('lease') kazanır. Eski istemciyle uyumlu, yeniden çalıştırılabilir.
 
 create table if not exists public.site_unit_leases (
@@ -12700,39 +12703,40 @@ alter table public.site_unit_leases enable row level security;
 drop policy if exists not_banned on public.site_unit_leases;
 create policy not_banned on public.site_unit_leases as restrictive for all to authenticated using (not public.is_banned()) with check (not public.is_banned());
 -- Yalnız okuma; yazma site_tenant_moveout ile (istemciye yazma politikası yok).
+revoke insert, update, delete on public.site_unit_leases from anon, authenticated;
 drop policy if exists sul_read on public.site_unit_leases;
 create policy sul_read on public.site_unit_leases for select to authenticated
   using (public.is_org_member(org_id) or public.is_admin());
 
-/** İç işlev: birimde verilen gündeki kira (o günden sonraki ilk kira değişikliğinin eski tutarı, yoksa güncel kira). */
+/** İç işlev: birimde verilen gündeki kira (o günden sonraki ilk kira değişikliğinin eski tutarı, yoksa güncel kira); gün yoksa null. */
 create or replace function public.site_unit_rent_at(unit uuid, d date)
 returns numeric language sql stable security definer set search_path = public as $$
-  select coalesce(
+  select case when d is not null then coalesce(
     (select rc.old_amount from public.site_rent_changes rc
       where rc.unit_id = unit and d is not null and rc.from_date > d and rc.old_amount is not null
       order by rc.from_date, rc.created_at limit 1),
-    (select u.rent from public.site_units u where u.id = unit))
+    (select u.rent from public.site_units u where u.id = unit)) end
 $$;
 revoke execute on function public.site_unit_rent_at(uuid, date) from public, anon, authenticated;
 
-/** İç işlev: ayrılan kiracı birimin son kiracısıysa ve birimde sözleşme ya da depozito bilgisi varsa birimin sözleşme özeti; yoksa null. */
+/** İç işlev: ayrılan kiracı kaydıysa ve birimde sözleşme tarihi ya da depozito varsa birimin sözleşme özeti (others: birimdeki öbür kiracı kaydı); yoksa null. */
 create or replace function public.site_lease_snapshot(rid uuid)
 returns jsonb language sql stable security definer set search_path = public as $$
   select jsonb_build_object('rent', u.rent, 'currency', u.currency, 'turnover_rate', u.turnover_rate, 'lease_start', u.lease_start, 'lease_end', u.lease_end,
            'deposit_amount', u.deposit_amount, 'deposit_currency', u.deposit_currency, 'deposit_kind', u.deposit_kind, 'deposit_on', u.deposit_on,
            'deposit_bank', u.deposit_bank, 'deposit_until', u.deposit_until, 'deposit_returned_on', u.deposit_returned_on, 'deposit_returned', u.deposit_returned,
            'deposit_cut_reason', u.deposit_cut_reason,
-           'rent_start', public.site_unit_rent_at(u.id, coalesce(u.lease_start, (p.started_at at time zone 'Europe/Istanbul')::date, u.deposit_on)))
+           'rent_start', public.site_unit_rent_at(u.id, coalesce(u.lease_start, u.deposit_on, (p.started_at at time zone 'Europe/Istanbul')::date)),
+           'others', (select count(*) from public.site_residents o where o.unit_id = r.unit_id and o.role = 'kiraci' and o.id <> r.id))
     from public.site_residents r
     join public.site_units u on u.id = r.unit_id
     left join public.site_periods p on p.resident_id = r.id and p.ended_at is null
    where r.id = rid and r.role = 'kiraci'
-     and not exists (select 1 from public.site_residents o where o.unit_id = r.unit_id and o.role = 'kiraci' and o.id <> r.id)
-     and (u.rent is not null or u.lease_start is not null or u.lease_end is not null or u.deposit_amount is not null)
+     and (u.lease_start is not null or u.lease_end is not null or u.deposit_amount is not null)
 $$;
 revoke execute on function public.site_lease_snapshot(uuid) from public, anon, authenticated;
 
-/** Yönetim: ayrılıştan önce sakinin ödenmemiş borcu ve (birimin son kiracısıysa) sözleşme / depozito özeti. */
+/** Yönetim: ayrılıştan önce sakinin ödenmemiş borcu ve (kiracıysa) birimin sözleşme / depozito özeti. */
 create or replace function public.site_leave_preview(rid uuid)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare r public.site_residents;
@@ -12747,10 +12751,11 @@ end $$;
 revoke execute on function public.site_leave_preview(uuid) from public, anon;
 grant execute on function public.site_leave_preview(uuid) to authenticated;
 
-/** Yönetim: kiracının çıkışı. Birimin son kiracısıysa sözleşme ve depozito geçmişe yazılır (teslim ve depozito sonucuyla), birimde
+/** Yönetim: kiracının çıkışı, sözleşme bitti. Birimde sözleşme ya da depozito varsa geçmişe yazılır (teslim ve depozito sonucuyla), birimde
     sözleşme tarihleri ve depozito boşalır; sonra ayrılış site_resident_leave ile (borç kararı debt: 'eski' / 'yeni', borç varsa zorunlu).
     info: handover_on, handover_note, deposit_method ('oran' / 'aynen'), deposit_interest, deposit_deducted, deposit_refund,
-    deposit_returned_on, deposit_cut_reason. */
+    deposit_returned_on, deposit_cut_reason. Gönderilen alan birimdeki değerin yerine geçer (boş gönderilen tarih / neden boşaltır);
+    gönderilmeyen iade günü, iade tutarı ve kesinti nedeni birimde sözleşme düzenlenirken girilmiş olandan alınır. */
 create or replace function public.site_tenant_moveout(rid uuid, debt text default null, info jsonb default '{}'::jsonb)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare r public.site_residents; u public.site_units; snap jsonb; pid uuid; lid uuid; res jsonb; i jsonb := coalesce(info, '{}'::jsonb);
@@ -12777,12 +12782,12 @@ begin
   end;
   if intr < 0 or ded < 0 or coalesce(ref, 0) < 0 then raise exception 'Tutarlar eksi olamaz' using errcode = '22023'; end if;
   note := left(coalesce(i->>'handover_note', ''), 1000);
-  cut  := left(coalesce(nullif(i->>'deposit_cut_reason', ''), u.deposit_cut_reason, ''), 300);
-  -- Depozito yoksa depozito alanları yazılmaz; sözleşme düzenlemesinde önceden girilmiş iade bilgisi korunur.
+  cut  := left(case when i ? 'deposit_cut_reason' then coalesce(i->>'deposit_cut_reason', '') else u.deposit_cut_reason end, 300);
+  if not (i ? 'deposit_returned_on') then ret := u.deposit_returned_on; end if;
+  if not (i ? 'deposit_refund') then ref := u.deposit_returned; end if;
+  -- Depozito yoksa depozito alanları yazılmaz; teminat mektubu ve blokede yöntem, faiz ve iade tutarı yok.
   if u.deposit_amount is null then meth := null; intr := 0; ded := 0; ref := null; ret := null; cut := ''; end if;
   if u.deposit_amount is not null and u.deposit_kind <> 'nakit' then meth := null; intr := 0; ref := null; end if;
-  ref := coalesce(ref, u.deposit_returned);
-  ret := coalesce(ret, u.deposit_returned_on);
 
   select id into pid from public.site_periods where resident_id = rid and ended_at is null;
   insert into public.site_unit_leases (org_id, unit_id, period_id, tenant, rent, currency, turnover_rate, aidat, lease_start, lease_end, index_kind, index_rate,
@@ -12831,3 +12836,31 @@ begin
 end $$;
 revoke execute on function public.site_period_archive(uuid) from public, anon;
 grant execute on function public.site_period_archive(uuid) to authenticated;
+
+/** Teminat mektubu bitişine 30 ve 7 gün kala: birim yetkisi olan yöneticilere bildirim (iade edilmemiş, etkin kurum). Birimdeki mektup ve
+    sözleşmesi kapanmış ama mektubu henüz iade edilmemiş geçmiş kayıtları (site_unit_leases). */
+create or replace function public.site_deposit_reminders(today date default (now() at time zone 'Europe/Istanbul')::date)
+returns int language plpgsql security definer set search_path = public as $$
+declare before int;
+begin
+  select count(*) into before from public.notifications;
+  insert into public.notifications (user_id, title, body, url, tag)
+  select p.u, public.unit_label(x.unit_id) || ': teminat mektubu ' || (x.deposit_until - today) || ' gün sonra bitiyor',
+         coalesce(nullif(x.deposit_bank, '') || ' · ', '') || 'Bitiş ' || to_char(x.deposit_until, 'DD.MM.YYYY') || '. ' ||
+         case when x.closed then coalesce(nullif(x.tenant, '') || ' ayrıldı; ', '') || 'mektubu iade et ya da nakde çevir.'
+              else 'Yenilenmesini ya da yerine depozito alınmasını iste.' end,
+         '/uygulama/site/birimler', 'deposit-' || x.id || '-' || (x.deposit_until - today)
+  from (select u.id, u.id as unit_id, u.org_id, u.deposit_bank, u.deposit_until, null::text as tenant, false as closed
+          from public.site_units u
+         where u.deposit_kind = 'teminat' and u.deposit_until is not null and u.deposit_returned_on is null
+        union all
+        select l.id, l.unit_id, l.org_id, l.deposit_bank, l.deposit_until, l.tenant, true
+          from public.site_unit_leases l
+         where l.deposit_kind = 'teminat' and l.deposit_until is not null and l.deposit_returned_on is null and l.deposit_amount is not null) x
+  join public.organizations o on o.id = x.org_id and o.status = 'active'
+  cross join lateral public.org_people(x.org_id, 'units.manage') p(u)
+  where (x.deposit_until - today) in (30, 7)
+  on conflict do nothing;
+  return (select count(*) from public.notifications) - before;
+end $$;
+revoke execute on function public.site_deposit_reminders(date) from public, anon, authenticated;

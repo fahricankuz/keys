@@ -1,5 +1,5 @@
 /* Ticari çıkış ve birim sözleşme geçmişi (Aşama 5c + 5d; AVM, depo, GYO ve kira ya da depozito tutulan her birim).
-   * MoveOutFields: kiracı ayrılırken teslim tarihi / notu ve depozito sonucu. Nakit depozitoda mülkteki çıkışla aynı hesap (domain/deposit.js:
+   * MoveOutFields: kiracı ayrılırken (sözleşme bitti seçilince) teslim tarihi / notu ve depozito sonucu. Nakit depozitoda mülkteki çıkışla aynı hesap (domain/deposit.js:
      kira adedi ya da aynen iade, banka faizi, kesinti, 3 aylık kira uyarısı); teminat mektubu ve blokede serbest bırakma günü.
    * LeaseHistory: birimin önceki sözleşmeleri (yönetim).
    * LeaseSummary: tek sözleşme kaydının özeti (yönetimdeki geçmiş ve eski kiracının arşivi).
@@ -43,12 +43,13 @@ export function moveOutDeposit(lease: any, f: MoveOutInfo) {
 export function moveOutPayload(lease: any, f: MoveOutInfo) {
   const base = { handover_on: f.handover_on || null, handover_note: f.handover_note.trim() };
   if (lease.deposit_amount == null) return base;
+  const cut = numv(f.deducted) > 0 ? f.cut_reason.trim() : '';
   if ((lease.deposit_kind || 'nakit') !== 'nakit') {
-    return { ...base, deposit_deducted: numv(f.deducted), deposit_cut_reason: f.cut_reason.trim(), deposit_returned_on: f.released ? (f.returned_on || f.handover_on || null) : null };
+    return { ...base, deposit_deducted: numv(f.deducted), deposit_cut_reason: cut, deposit_returned_on: f.released ? (f.returned_on || f.handover_on || null) : null };
   }
   const r = moveOutDeposit(lease, f);
   return { ...base, deposit_method: r.method, deposit_interest: r.interest, deposit_deducted: r.deducted, deposit_refund: r.refund,
-    deposit_cut_reason: f.cut_reason.trim(), deposit_returned_on: f.returned_on || null };
+    deposit_cut_reason: cut, deposit_returned_on: f.returned_on || null };
 }
 
 /** Çıkış ekranı: teslim ve depozito. Ayrılış panelinin içinde (site-people.tsx), borç kararının üstünde. */

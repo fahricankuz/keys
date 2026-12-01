@@ -56,6 +56,8 @@ test('nakit depozito: kira adedi ile iade hesaplanır, kesinti düşer; sözleş
   await openPerson(page, 'Z-12', 'Kafe Ltd.');
   await page.getByRole('button', { name: 'Kişiyi kaldır' }).click();
   await expect(page.getByText('Kiracı çıkışı', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ayrılışı kaydet' })).toBeDisabled();   // sözleşme bitti mi sürüyor mu seçilmeden kaydedilmez
+  await page.getByText('Sözleşme bitti, kiracı çıkıyor', { exact: true }).click();
   // Sahte arka uçta girişteki kira = güncel kira (30.000): depozito 2 kira, iade 60.000; aynen iade de 60.000.
   await expect(page.getByText(/kiranın 2 katıydı/)).toBeVisible();
   await expect(page.getByText('₺60.000', { exact: true }).last()).toBeVisible();
@@ -87,6 +89,7 @@ test('teminat mektubu: yöntem sorulmaz, "Mektup iade edildi" ile iade günü ya
   await login(page);
   await openPerson(page, 'Z-14', 'Butik AŞ');
   await page.getByRole('button', { name: 'Kişiyi kaldır' }).click();
+  await page.getByText('Sözleşme bitti, kiracı çıkıyor', { exact: true }).click();
   await expect(page.getByText('Teminat mektubu', { exact: true })).toBeVisible();
   await expect(page.getByText('Depozito nasıl iade edilir?')).toHaveCount(0);
   await page.getByText('Mektup iade edildi', { exact: true }).click();
@@ -95,4 +98,18 @@ test('teminat mektubu: yöntem sorulmaz, "Mektup iade edildi" ile iade günü ya
   const l = (await db(page)).tables.site_unit_leases.find((x) => x.unit_id === 'u2');
   expect(l).toMatchObject({ tenant: 'Butik AŞ', deposit_kind: 'teminat', deposit_method: null, deposit_refund: null });
   expect(l.deposit_returned_on).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+});
+
+test('"sözleşme sürüyor": yalnız kişi kaldırılır, birimdeki sözleşme ve depozito kalır, geçmiş yazılmaz', async ({ page }) => {
+  await login(page);
+  await openPerson(page, 'Z-12', 'Kafe Ltd.');
+  await page.getByRole('button', { name: 'Kişiyi kaldır' }).click();
+  await page.getByText('Sözleşme sürüyor, yalnız kişiyi kaldır', { exact: true }).click();
+  await expect(page.getByText('Birimdeki sözleşme ve depozito olduğu gibi kalır.')).toBeVisible();
+  await expect(page.getByText('Teslim tarihi')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Ayrılışı kaydet' }).click();
+  await expect.poll(async () => (await db(page)).tables.site_residents.map((r) => r.id)).toEqual(['r2']);
+  const T = (await db(page)).tables;
+  expect((T.site_unit_leases || []).length).toBe(0);
+  expect(T.site_units.find((x) => x.id === 'u1')).toMatchObject({ lease_start: '2025-01-01', deposit_amount: 60000 });
 });

@@ -2267,4 +2267,9 @@ export const EN_EXTRA = {
   "Teslim notu (isteğe bağlı)": "Handover note (optional)",
   "Teslim tarihi": "Handover date",
   "ör. anahtarlar ve sayaçlar teslim alındı": "e.g. keys and meters handed over",
+  "Sözleşme bitti mi?": "Has the lease ended?",
+  "Sözleşme bitti, kiracı çıkıyor": "Lease ended, tenant is leaving",
+  "Sözleşme sürüyor, yalnız kişiyi kaldır": "Lease continues, only remove the person",
+  "Bu birimde başka kiracı kaydı da var. Sözleşme onlarla sürüyorsa \"Sözleşme sürüyor\"u seç.": "This unit has another tenant record too. If the lease continues with them, choose \"Lease continues\".",
+  "Birimdeki sözleşme ve depozito olduğu gibi kalır.": "The lease and deposit on the unit stay as they are.",
 };

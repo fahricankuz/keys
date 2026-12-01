@@ -1047,12 +1047,12 @@ export function createClient(url, key, opts){
           && (rent(c.kind) ? r.role === 'kiraci' : (u.payer || 'kiraci') === r.role))
           .map(c => ({ id:c.id, month:c.month, kind:c.kind || 'aidat', title:c.title || '', due:Number(c.amount) - (c.status === 'partial' ? Number(c.paid_amount) || 0 : 0) }))
           .sort((a, b) => a.month.localeCompare(b.month));
-        const lastTenant = r.role === 'kiraci' && !T.site_residents.some(x => x.unit_id === r.unit_id && x.role === 'kiraci' && x.id !== r.id);
-        const lease = lastTenant && (u.rent != null || u.lease_start || u.lease_end || u.deposit_amount != null)
+        const others = T.site_residents.filter(x => x.unit_id === r.unit_id && x.role === 'kiraci' && x.id !== r.id).length;
+        const lease = r.role === 'kiraci' && (u.lease_start || u.lease_end || u.deposit_amount != null)
           ? { rent:u.rent ?? null, currency:u.currency || 'TRY', turnover_rate:u.turnover_rate ?? null, lease_start:u.lease_start || null, lease_end:u.lease_end || null,
               deposit_amount:u.deposit_amount ?? null, deposit_currency:u.deposit_currency || 'TRY', deposit_kind:u.deposit_kind || 'nakit', deposit_on:u.deposit_on || null,
               deposit_bank:u.deposit_bank || '', deposit_until:u.deposit_until || null, deposit_returned_on:u.deposit_returned_on || null, deposit_returned:u.deposit_returned ?? null,
-              deposit_cut_reason:u.deposit_cut_reason || '', rent_start:u.rent ?? null } : null;
+              deposit_cut_reason:u.deposit_cut_reason || '', rent_start:(u.lease_start || u.deposit_on) ? u.rent ?? null : null, others } : null;
         if (name === 'site_leave_preview') return { data:{ role:r.role, debts, total:debts.reduce((a, d) => a + d.due, 0), lease }, error:null };
         if (name === 'site_tenant_moveout' && r.role !== 'kiraci') return { data:null, error:{ message:'Çıkış yalnız kiracı kaydı için', code:'22023' } };
         if (debts.length && !['eski', 'yeni'].includes(args.debt)) return { data:null, error:{ message:'Ödenmemiş borç var: eski sakinde mi kalsın, yeni sakine mi geçsin? Seçim gerekli', code:'22023' } };
@@ -1062,10 +1062,12 @@ export function createClient(url, key, opts){
           const i = args.info || {}, cash = u.deposit_amount != null && (u.deposit_kind || 'nakit') === 'nakit';
           T.site_unit_leases = T.site_unit_leases || [];
           lid = uuid();
-          T.site_unit_leases.push({ id:lid, org_id:r.org_id, unit_id:r.unit_id, period_id:'p-' + r.id, tenant:r.name, ...lease, aidat:u.aidat ?? null,
+          const { others: _o, ...snap } = lease;
+          T.site_unit_leases.push({ id:lid, org_id:r.org_id, unit_id:r.unit_id, period_id:'p-' + r.id, tenant:r.name, ...snap, aidat:u.aidat ?? null,
             deposit_method:cash ? (i.deposit_method || null) : null, deposit_interest:cash ? Number(i.deposit_interest) || 0 : 0, deposit_deducted:Number(i.deposit_deducted) || 0,
-            deposit_refund:cash ? (i.deposit_refund ?? u.deposit_returned ?? null) : null, deposit_returned_on:i.deposit_returned_on || u.deposit_returned_on || null,
-            deposit_cut_reason:i.deposit_cut_reason || u.deposit_cut_reason || '', handover_on:i.handover_on || null, handover_note:i.handover_note || '', ended_at:now(), created_at:now() });
+            deposit_refund:cash ? ('deposit_refund' in i ? i.deposit_refund : u.deposit_returned ?? null) : null,
+            deposit_returned_on:'deposit_returned_on' in i ? i.deposit_returned_on || null : u.deposit_returned_on || null,
+            deposit_cut_reason:'deposit_cut_reason' in i ? i.deposit_cut_reason || '' : u.deposit_cut_reason || '', handover_on:i.handover_on || null, handover_note:i.handover_note || '', ended_at:now(), created_at:now() });
           Object.assign(u, { lease_start:null, lease_end:null, deposit_amount:null, deposit_currency:'TRY', deposit_kind:'nakit', deposit_on:null, deposit_bank:'',
             deposit_until:null, deposit_returned_on:null, deposit_returned:null, deposit_cut_reason:'' });
         }
