@@ -19,6 +19,7 @@ import { SetupWizard } from './site-overview';
 import { MoneyField } from './forms';
 import { Pill } from './org';
 import { host } from '../domain/host';
+import { LeaseHistory } from './site-moveout';
 
 const day = (v?: string) => (v ? fmtFull(parse(String(v).slice(0, 10))) : '—');
 const money = (n: any, cur?: string) => (!cur || cur === 'TRY' ? tl(n) : (cur === 'USD' ? '$' : '€') + Number(n || 0).toLocaleString('tr-TR', { maximumFractionDigits: 2 }));
@@ -238,6 +239,7 @@ function UnitRow({ u, d, oid, org, can, reload, first }: { u: any; d: any; oid: 
           </View>
           {edit ? (commercial ? <LeaseForm u={u} oid={oid} done={() => { setEdit(false); reload(); }} />
             : <FlatForm u={u} oid={oid} done={() => { setEdit(false); reload(); }} />) : null}
+          <LeaseHistory unitId={u.id} />
           <Err e={err} />
         </View>
       ) : null}

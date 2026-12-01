@@ -389,6 +389,17 @@ export async function leavePreview(id){
 }
 /** Ayrılışı kaydeder. debt: 'eski' (borç ayrılan sakinde kalır) ya da 'yeni' (yeni sakine geçer); borç varsa zorunlu. */
 export async function leaveResident(id, debt){ return must(await (await db()).rpc('site_resident_leave', { rid: id, debt: debt || null })); }
+/** Kiracı çıkışı (migration ticari_cikis): birimin son kiracısıysa sözleşme ve depozito geçmişe yazılır (teslim ve depozito sonucuyla),
+    birimde sözleşme tarihleri ve depozito boşalır; sonra ayrılış (borç kararı debt, borç varsa zorunlu). */
+export async function moveOutTenant(id, debt, info){
+  return must(await (await db()).rpc('site_tenant_moveout', { rid: id, debt: debt || null, info: info || {} }));
+}
+/** Birimin sözleşme geçmişi (yeniden eskiye). Sunucu eskiyse (tablo yok) boş liste. */
+export async function unitLeases(unitId){
+  const r = await (await db()).from('site_unit_leases').select('*').eq('unit_id', unitId).order('ended_at', { ascending: false });
+  if (r.error && /site_unit_leases|relation|schema cache/i.test(String(r.error.message || ''))) return [];
+  return must(r) || [];
+}
 /** Malik değişimi (migration malik_degisimi): eski malik ayrılır (borç seçimiyle), bağlı mülkü çözülür, yeni malik kaydı açılır. Döner: yeni kayıt. */
 export async function changeOwner(id, debt, f){
   const c = await db();
