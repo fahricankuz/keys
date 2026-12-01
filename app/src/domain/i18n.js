@@ -18,8 +18,8 @@ let EN = null;
 let loading = null;
 export function loadEn(){
   if (EN) return Promise.resolve();
-  loading = loading || Promise.all([import('./en.js'), import('./en-extra.js'), import('./en-mulk.js'), import('./en-paket.js')])
-    .then(([a, b, m, pk]) => { EN = Object.assign({}, b.EN_EXTRA, m.EN_MULK, pk.EN_PAKET, a.EN); });
+  loading = loading || Promise.all([import('./en.js'), import('./en-extra.js'), import('./en-mulk.js'), import('./en-paket.js'), import('./en-belge.js')])
+    .then(([a, b, m, pk, bg]) => { EN = Object.assign({}, bg.EN_BELGE, b.EN_EXTRA, m.EN_MULK, pk.EN_PAKET, a.EN); });
   return loading;
 }
 

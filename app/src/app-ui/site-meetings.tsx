@@ -16,6 +16,7 @@ import { fonts, radius, useColors } from '../ui/theme';
 import { Bar, Card, Empty, H2, Muted, Note, Row, Seg, Stack } from './blocks';
 import { DateField, Toggle, useVals } from './forms';
 import { Pill } from './org';
+import { FormDocCard } from './belge-form';
 
 const when = (v: string) => { const d = new Date(v); return fmtFull(d) + ' ' + d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }); };
 const at = (date: string, time: string) => (date ? new Date(date + 'T' + (/^\d{1,2}:\d{2}$/.test(time) ? time.padStart(5, '0') : '19:00') + ':00') : null);
@@ -119,6 +120,12 @@ export function Meetings({ d, org, can }: { d: any; org: any; can: (p: string) =
               <Button kind="ghost" title={t('Toplantı paketi')} onPress={() => openMeetingPack({ org: org.name, m: y, d, replies: x.replies })} />
               {write && y.status === 'cagrildi' ? <Button kind="quiet" title={t('İptal et')} onPress={() => run(() => cancelMeeting(y.id))} /> : null}
             </Row>
+            {write ? (
+              <View style={{ gap: 8 }}>
+                <FormDocCard kind="cagri" initial={{ org: org.name, kind: y.kind === 'olaganustu' ? t('Olağanüstü genel kurul') : t('Olağan genel kurul'), date: iso(new Date(y.held_at)), time: new Date(y.held_at).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }), place: y.place || '', agenda: (y.agenda || []).join('\n'), sent: iso(new Date()) }} />
+                <FormDocCard kind="karar" initial={{ org: org.name, kind: y.kind === 'olaganustu' ? t('Olağanüstü genel kurul') : t('Olağan genel kurul'), date: iso(new Date(y.held_at)), place: y.place || '', decisions: y.minutes || '' }} />
+              </View>
+            ) : null}
             {write && y.status === 'cagrildi' ? (
               <View style={{ gap: 8 }}>
                 <Box label={t('Karar defteri notu (toplantıdan sonra)')} value={minutes[y.id] || ''} onChange={(v) => setMinutes({ ...minutes, [y.id]: v })} />
