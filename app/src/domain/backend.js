@@ -678,8 +678,17 @@ export function resolveMedia(paths){
   }, 60);
 }
 
+/** Depodaki dosya "sb:" önekiyle ya da (veritabanı satırlarından, RPC yanıtlarından gelen) ham yol olarak verilebilir
+    (ör. "site-<kurum>/…", "<mülk>/…"). Ham yol "sb:" değerine çevrilir; adres (https, blob) ve veri adresi (data:) olduğu gibi kalır. */
+export function asStored(v){
+  const s = String(v ?? '');
+  if (!s || isStored(s) || /^(https?:|blob:|data:)/i.test(s) || /^[a-z][a-z0-9+.-]*:/i.test(s)) return v;
+  return /^[A-Za-z0-9._-]+\/[^\s]+$/.test(s) ? SB + s : v;
+}
+
 /** Dosyayı yeni sekmede / sistem görüntüleyicide açmak için imzalı adres. */
 export async function fileUrl(v){
+  v = asStored(v);
   if (!isStored(v)) return safeFileUrl(v);
   const path = storedPath(v);
   if (ui.media[path] && !ui.media[path].startsWith('data:')) return safeFileUrl(ui.media[path]);
@@ -689,6 +698,7 @@ export async function fileUrl(v){
 
 /** İndirilecek dosyanın adı: kullanıcının gördüğü ad, uzantısı depodaki dosyanınki (görseller yüklenirken webp/jpg'ye çevrilir). */
 export function downloadName(v, label){
+  v = asStored(v);
   const ext = (String(storedPath(v) || '').match(/\.([a-z0-9]{2,5})$/i) || String(v || '').match(/^data:[a-z]+\/([a-z0-9]+)/i) || [])[1];
   const base = String(label || 'dosya').replace(/[\\/:*?"<>|]+/g, '-').replace(/\.[a-z0-9]{2,5}$/i, '').trim() || 'dosya';
   return ext ? base + '.' + ext.toLowerCase().replace('jpeg', 'jpg') : base;
@@ -713,6 +723,7 @@ export function safeFileUrl(u){
     (Content-Disposition: attachment); web'de bağlantı tıklatılır, telefonda tarayıcı ya da paylaşım açılır. */
 export async function downloadFile(v, label){
   if (!v) return false;
+  v = asStored(v);
   const name = downloadName(v, label);
   let url = v;
   if (isStored(v)){

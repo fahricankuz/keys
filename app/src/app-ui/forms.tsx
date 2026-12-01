@@ -90,7 +90,9 @@ export function FileField({ label, files, setFiles, kind = 'doc', max = 4, camer
             if (kind === 'doc') { const f = await pickDocument(); if (f) setFiles([f]); }
             else { const f = await pickImages(max); if (f.length) setFiles(f); }
           })} />
-        {camera && Platform.OS !== 'web' && <Button kind="ghost" disabled={busy} title={t('Kamerayla çek')} icon={<Icon name="cam" size={16} />} onPress={() => run(async () => { const f = await takePhoto(); if (f.length) setFiles([...files, ...f].slice(0, max)); })} />}
+        {/* Telefon: belge alanında da kamera ve fotoğraf kitaplığı seçeneği olur ("Dosya seç" yalnız Dosyalar'ı açar; PDF için). Web'de tarayıcının seçicisi bunları zaten sunar. */}
+        {Platform.OS !== 'web' && (camera || kind === 'doc') && <Button kind="ghost" disabled={busy} title={t('Kamerayla çek')} icon={<Icon name="cam" size={16} />} onPress={() => run(async () => { const f = await takePhoto(); if (f.length) setFiles(kind === 'doc' ? f.slice(0, 1) : [...files, ...f].slice(0, max)); })} />}
+        {Platform.OS !== 'web' && kind === 'doc' && <Button kind="ghost" disabled={busy} title={t('Galeriden seç')} icon={<Icon name="cam" size={16} />} onPress={() => run(async () => { const f = await pickImages(1); if (f.length) setFiles(f.slice(0, 1)); })} />}
       </Row>
       {busy ? <Muted>{t('Dosya hazırlanıyor; bitince gönderebilirsin.')}</Muted> : files.length ? <Muted>{files.map((f) => f.name).join(', ')}</Muted> : null}
     </View>
