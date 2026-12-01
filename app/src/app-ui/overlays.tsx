@@ -1,9 +1,9 @@
 /* Bildirim şeridi, onay penceresi ve alt sayfa (sheet) kabuğu.
    host.* kancalarını bağlar; alan mantığı ekranı bilmeden bunları çağırır. */
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, Share, View, useWindowDimensions } from 'react-native';
+import { Animated as RNAnimated, Easing, Keyboard, Linking, Modal, Platform, Pressable, ScrollView, Share, View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
-import Animated, { FadeIn, FadeInUp, FadeOut, SlideInDown } from 'react-native-reanimated';
+import Animated, { FadeInUp, FadeOut } from 'react-native-reanimated';
 import { t } from '../domain/i18n';
 import { fallbackAsk, host } from '../domain/host';
 import { Button, PressScale, Text } from '../ui/kit';
@@ -50,10 +50,36 @@ async function shareNativeFile(name: string, data: Uint8Array, type: string): Pr
 export function OverlayProvider({ children, renderSheet }: { children: ReactNode; renderSheet: (name: string, params: any, close: () => void) => ReactNode }) {
   const c = useColors();
   const router = useRouter();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [sheet, setSheet] = useState<SheetState>(null);
+  // Açılış/kapanış animasyonu: sayfa içeriği kapanış bitene kadar `shown`da kalır; sayfa değişince (açıkken başka sayfaya geçiş) yeniden oynamaz.
+  const [shown, setShown] = useState<SheetState>(null);
+  const slide = useRef(new RNAnimated.Value(0)).current;
+  const [kb, setKb] = useState(0);   // iPhone klavye yüksekliği
+  useEffect(() => {
+    if (sheet) {
+      if (!shown) { slide.setValue(0); setShown(sheet); } else if (shown !== sheet) setShown(sheet);
+      return undefined;
+    }
+    if (!shown) return undefined;
+    const run = RNAnimated.timing(slide, { toValue: 0, duration: 220, easing: Easing.in(Easing.cubic), useNativeDriver: true });
+    run.start(({ finished }) => { if (finished) setShown(null); });
+    return () => run.stop();
+  }, [sheet, shown, slide]);
+  useEffect(() => {
+    if (!sheet || !shown) return undefined;
+    const run = RNAnimated.timing(slide, { toValue: 1, duration: 460, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    run.start();
+    return () => run.stop();
+  }, [!!sheet && !!shown, slide]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return undefined;
+    const show = Keyboard.addListener('keyboardWillShow', (e) => setKb(e.endCoordinates?.height || 0));
+    const hide = Keyboard.addListener('keyboardWillHide', () => setKb(0));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
   const [cel, setCel] = useState<{ id: number; title: string } | null>(null);
   const seq = useRef(0);
 
@@ -102,38 +128,36 @@ export function OverlayProvider({ children, renderSheet }: { children: ReactNode
     <Ctx.Provider value={value}>
       {children}
 
-      <Modal visible={!!sheet} transparent animationType="none" onRequestClose={close} statusBarTranslucent>
-        {/* iPhone: klavye açılınca alt sayfa klavyenin üstüne çıkar (alan yazılırken kapanmaz, düğmeler klavyenin altında kalmaz). */}
-        <SheetKeyboard>
-        <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={{ flex: 1, backgroundColor: 'rgba(20,19,17,0.5)', justifyContent: wide ? 'center' : 'flex-end', alignItems: 'center' }}>
+      <Modal visible={!!shown} transparent animationType="none" onRequestClose={close} statusBarTranslucent>
+        {/* Alt sayfa aşağıdan yavaşça yükselir, kapanırken aşağı iner (iPhone'da Modal içinde Reanimated giriş animasyonu oynamıyor, sayfa bir anda beliriyordu).
+            iPhone: klavye açılınca sayfa klavyenin üstüne çıkar; yükseklik klavye olaylarından okunur (autoFocus, KeyboardAvoidingView'dan önce davranıp sayfayı klavyenin altında bırakıyordu). */}
+        <View style={{ flex: 1, paddingBottom: kb }}>
+        <RNAnimated.View style={{ flex: 1, opacity: slide, backgroundColor: 'rgba(20,19,17,0.5)', justifyContent: wide ? 'center' : 'flex-end', alignItems: 'center' }}>
           <Pressable accessibilityLabel={t('Kapat')} onPress={close} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }} />
-          {sheet && (
-            <Animated.View entering={SlideInDown.springify().damping(24).stiffness(220)}
-              style={{ width: '100%', maxWidth: 560, maxHeight: '92%', backgroundColor: c.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderBottomLeftRadius: wide ? 28 : 0, borderBottomRightRadius: wide ? 28 : 0, overflow: 'hidden' }}>
+        </RNAnimated.View>
+        <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, bottom: kb, left: 0, right: 0, justifyContent: wide ? 'center' : 'flex-end', alignItems: 'center' }}>
+          {shown && (
+            <RNAnimated.View
+              style={{ width: '100%', maxWidth: 560, maxHeight: '92%', backgroundColor: c.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderBottomLeftRadius: wide ? 28 : 0, borderBottomRightRadius: wide ? 28 : 0, overflow: 'hidden',
+                opacity: wide ? slide : 1, transform: [{ translateY: slide.interpolate({ inputRange: [0, 1], outputRange: [wide ? 40 : height, 0] }) }] }}>
               <View style={{ alignItems: 'center', paddingTop: 10 }}><View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: c.line }} /></View>
               <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingBottom: 36, gap: 14 }}>
-                {renderSheet(sheet.name, sheet.params, close)}
+                {renderSheet(shown.name, shown.params, close)}
               </ScrollView>
-            </Animated.View>
+            </RNAnimated.View>
           )}
-          <ToastLayer toasts={toasts} dismiss={dismiss} inModal />
-          {cel && <CelebrateBurst key={cel.id} title={cel.title} />}
-          <ConfirmLayer confirm={confirm} done={(v) => { confirm?.resolve(v); setConfirm(null); }} />
-        </Animated.View>
-        </SheetKeyboard>
+        </View>
+        <ToastLayer toasts={toasts} dismiss={dismiss} inModal />
+        {cel && <CelebrateBurst key={cel.id} title={cel.title} />}
+        <ConfirmLayer confirm={confirm} done={(v) => { confirm?.resolve(v); setConfirm(null); }} />
+        </View>
       </Modal>
 
-      {!sheet && <ToastLayer toasts={toasts} dismiss={dismiss} />}
-      {!sheet && cel && <CelebrateBurst key={cel.id} title={cel.title} />}
-      {!sheet && <ConfirmLayer confirm={confirm} done={(v) => { confirm?.resolve(v); setConfirm(null); }} />}
+      {!shown && <ToastLayer toasts={toasts} dismiss={dismiss} />}
+      {!shown && cel && <CelebrateBurst key={cel.id} title={cel.title} />}
+      {!shown && <ConfirmLayer confirm={confirm} done={(v) => { confirm?.resolve(v); setConfirm(null); }} />}
     </Ctx.Provider>
   );
-}
-
-/** Alt sayfa penceresinin gövdesi: iPhone'da klavyeye göre yukarı kayar; web ve Android'de olduğu gibi bırakır. */
-function SheetKeyboard({ children }: { children: ReactNode }) {
-  if (Platform.OS !== 'ios') return <>{children}</>;
-  return <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>{children}</KeyboardAvoidingView>;
 }
 
 function ToastLayer({ toasts, dismiss, inModal }: { toasts: Toast[]; dismiss: (id: number) => void; inModal?: boolean }) {

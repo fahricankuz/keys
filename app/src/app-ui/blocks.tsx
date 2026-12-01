@@ -215,6 +215,9 @@ export function Seg({ options, value, onChange, scroll, wrap }: { options: [stri
   );
   if (track) return <View style={{ flexDirection: 'row', gap: 2, padding: 4, borderRadius: radius.pill, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, minWidth: 'max-content' as any }}>{items}</View>;
   if (wrap) return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{items}</View>;
+  // Telefonda az seçenekli şerit (ör. TL / USD / EUR) tek satırda kalır, sarılmaz: iPhone'da sarılan satır + büyüyen sekmeler, içeriğe göre daralan bir
+  // sarmalayıcıda satırı üç satır yüksekliği sayıp altına boşluk bırakıyordu (tests/telefon-duzen.spec.mjs). Sekme adları tek satırdır, kısalır.
+  if (phone && options.length <= 4) return <View style={{ flexDirection: 'row', gap: 8 }}>{items}</View>;
   // Sığmayan seçenek ekrandan taşmaz, alt satıra geçer.
   return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{items}</View>;
 }
