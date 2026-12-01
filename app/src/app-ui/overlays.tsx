@@ -47,6 +47,27 @@ async function shareNativeFile(name: string, data: Uint8Array, type: string): Pr
   }
 }
 
+const MIME_BY_EXT: Record<string, string> = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', mp4: 'video/mp4', mov: 'video/quicktime', m4v: 'video/x-m4v', webm: 'video/webm', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', csv: 'text/csv', txt: 'text/plain', zip: 'application/zip' };
+
+/** Telefon: adresteki dosyayı önbelleğe indirir ve paylaşım penceresini açar (Dosyalara kaydet, WhatsApp, e-posta…). Dönen: açıldı mı (false: tarayıcıda açılır). */
+async function downloadNativeUrl(url: string, name: string): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
+  try {
+    const [{ File, Paths }, Sharing] = await Promise.all([import('expo-file-system'), import('expo-sharing')]);
+    if (!(await Sharing.isAvailableAsync())) return false;
+    const safe = name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 120) || 'dosya';
+    const dest = new File(Paths.cache, safe);
+    if (dest.exists) dest.delete();
+    const file = await File.downloadFileAsync(url, dest);
+    const mime = MIME_BY_EXT[(safe.split('.').pop() || '').toLowerCase()] || 'application/octet-stream';
+    await Sharing.shareAsync(file.uri, { mimeType: mime, UTI: UTI[mime], dialogTitle: safe });
+    return true;
+  } catch (e) {
+    console.warn('Dosya indirilemedi', e);
+    return false;
+  }
+}
+
 export function OverlayProvider({ children, renderSheet }: { children: ReactNode; renderSheet: (name: string, params: any, close: () => void) => ReactNode }) {
   const c = useColors();
   const router = useRouter();
@@ -104,6 +125,7 @@ export function OverlayProvider({ children, renderSheet }: { children: ReactNode
     };
     host.haptic = () => { import('expo-haptics').then((H) => H.impactAsync(H.ImpactFeedbackStyle.Light)).catch(() => {}); };
     host.openUrl = (u: string) => { Linking.openURL(u).catch(() => {}); };
+    host.saveUrl = (url: string, name: string) => downloadNativeUrl(url, name);
     host.saveFile = async (name: string, text: string | Uint8Array, type: string) => {
       if (Platform.OS === 'web') {
         const blob = new Blob([text as BlobPart], { type });

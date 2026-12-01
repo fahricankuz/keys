@@ -579,7 +579,7 @@ function dataUrlParts(u){
   return { mime, bytes: base64ToBytes(body) };
 }
 
-const extOf = type => ({ 'image/jpeg':'jpg', 'image/png':'png', 'image/webp':'webp', 'application/pdf':'pdf', 'video/mp4':'mp4', 'video/x-m4v':'m4v', 'video/quicktime':'mov', 'video/webm':'webm' }[type] || 'bin');
+const extOf = type => ({ 'image/jpeg':'jpg', 'image/png':'png', 'image/webp':'webp', 'image/heic':'heic', 'image/heif':'heif', 'application/pdf':'pdf', 'video/mp4':'mp4', 'video/x-m4v':'m4v', 'video/quicktime':'mov', 'video/webm':'webm' }[type] || 'bin');
 
 async function upload(pid, bytes, mime, at){
   const path = at || pid + '/' + uid('') + '.' + extOf(mime);
@@ -738,7 +738,10 @@ export async function downloadFile(v, label){
     document.body.appendChild(a); a.click(); a.remove();
     return true;
   }
-  host.openUrl(url);
+  // Telefon: önce cihaza indirilip paylaşım / "Dosyalara kaydet" penceresi açılır; olmazsa tarayıcıda açılır (kullanıcı oradan kaydeder).
+  let saved = false;
+  try { saved = await host.saveUrl(url, name); } catch(e){ logCaught('Dosya cihaza indirilemedi', e); }
+  if (!saved) host.openUrl(url);
   return true;
 }
 
