@@ -4,6 +4,7 @@
 
 import { t } from './i18n.js';
 import { client } from './backend.js';
+import { host } from './host.js';
 import { tl, fmtFull } from './util.js';
 import { siteReport, unitLabel, sortUnits, isCommercial, mySiteUnits } from './site.js';
 
@@ -117,9 +118,8 @@ h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px;border-bott
 table{width:100%;border-collapse:collapse;margin:6px 0}td,th{border:1px solid #CFC7BF;padding:6px 8px;text-align:left;vertical-align:top}
 th{background:#FAF5F0}.n{text-align:right;white-space:nowrap}.muted{color:#6B635E;font-size:12px}.sig{height:28px;width:140px}
 .page{page-break-before:always}ol{padding-left:22px}
-@media print{body{margin:12mm}button{display:none}}
+@media print{body{margin:12mm}}
 </style></head><body>
-<button onclick="window.print()" style="float:right;padding:8px 14px">${esc(t('Yazdır / PDF olarak kaydet'))}</button>
 <h1>${esc(org)}</h1>
 <div class="muted">${esc(m.kind === 'olaganustu' ? t('Olağanüstü genel kurul') : t('Olağan genel kurul'))} · ${esc(t('Hazırlanma'))}: ${esc(fmtFull(now))}</div>
 
@@ -157,11 +157,29 @@ ${(budget.items || []).map((i) => `<tr><td>${esc(i.cat)}</td><td class="n">${esc
 </body></html>`;
 }
 
-/** Paketi yeni sekmede açar (web). */
+/**
+ * Paketi açar. Web: yeni pencerede açılır ve yazdırma penceresi ("PDF olarak kaydet") kendiliğinden çağrılır; belgede betik yoktur
+ * (içerik güvenliği kuralı satır içi betiği engeller, o yüzden yazdırmayı belgeyi açan sayfa tetikler).
+ * Telefon: pencere ve blob adresi yoktur; belge dosya olarak paylaşım penceresine verilir (Dosyalara kaydet, e-posta…).
+ */
 export function openMeetingPack(args){
-  if (typeof window === 'undefined') return false;
-  const url = URL.createObjectURL(new Blob([meetingPackHtml(args)], { type: 'text/html' }));
-  const w = window.open(url, '_blank');
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-  return !!w;
+  const html = meetingPackHtml(args);
+  const web = typeof document !== 'undefined' && typeof window !== 'undefined' && typeof window.open === 'function';
+  if (!web){
+    const bytes = new TextEncoder().encode(html);
+    const name = 'toplanti-paketi-' + String(args.m && args.m.id || 'belge').slice(0, 8) + '.html';
+    return Promise.resolve(host.saveFile(name, bytes, 'text/html')).then(() => true).catch(() => false);
+  }
+  const w = window.open('', '_blank');
+  if (!w) return false;
+  w.document.open(); w.document.write(html); w.document.close();
+  const t0 = Date.now();
+  const ready = () => {
+    try {
+      if (w.document.readyState === 'complete' || Date.now() - t0 > 6000){ w.focus(); setTimeout(() => { try { w.print(); } catch { /* kullanıcı kendisi yazdırır */ } }, 300); return; }
+    } catch { return; }
+    setTimeout(ready, 200);
+  };
+  setTimeout(ready, 300);
+  return true;
 }

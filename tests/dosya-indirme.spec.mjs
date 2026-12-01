@@ -1,0 +1,62 @@
+// Dosya indirme / açma: veritabanı satırlarından ve RPC yanıtlarından gelen HAM depo yolu ("site-<kurum>/…", "<mülk>/…") ile
+// "sb:" önekli değer aynı şekilde indirilir. Eskiden ham yol adres sanılıp reddediliyordu ("İndirilemedi"; site belgeleri, giderler,
+// arşivdeki dekontlar). Telefonda toplantı paketi çökmez; web'de belge, satır içi betik olmadan açılır.
+import { test, expect } from '@playwright/test';
+import { buildSync } from 'esbuild';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const D = new URL('../app/src/domain/', import.meta.url).pathname;
+const STUBS = new URL('./stubs/', import.meta.url).pathname;
+const dir = mkdtempSync(join(tmpdir(), 'indirme-'));
+const alias = { 'react-native': STUBS + 'react-native.js', '@react-native-async-storage/async-storage': STUBS + 'async-storage.js', 'expo-secure-store': STUBS + 'expo-secure-store.js' };
+let n = 0;
+async function load(contents) {
+  const out = join(dir, `m${n++}.mjs`);
+  buildSync({ stdin: { contents, resolveDir: D, loader: 'js' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'silent', alias, external: ['@supabase/supabase-js', 'expo-crypto'] });
+  return import(pathToFileURL(out).href);
+}
+
+test('ham depo yolu "sb:" değerine çevrilir; adres, blob ve veri adresi olduğu gibi kalır', async () => {
+  const B = await load(`export { asStored, downloadName } from '${D}backend.js';`);
+  const site = 'site-3f2a9c1e-1111-2222-3333-444455556666/1732900000-sozlesme.pdf';
+  expect(B.asStored(site)).toBe('sb:' + site);
+  expect(B.asStored('p1/k_abc.webp')).toBe('sb:p1/k_abc.webp');
+  expect(B.asStored('sb:' + site)).toBe('sb:' + site);                           // zaten önekli
+  expect(B.asStored('https://x.supabase.co/a.pdf')).toBe('https://x.supabase.co/a.pdf');
+  expect(B.asStored('blob:https://anahtar.io/abc')).toBe('blob:https://anahtar.io/abc');
+  expect(B.asStored('data:image/png;base64,AAAA')).toBe('data:image/png;base64,AAAA');
+  expect(B.asStored('javascript:alert(1)')).toBe('javascript:alert(1)');         // reddedilmeye devam eder (safeFileUrl)
+  expect(B.asStored('')).toBe('');
+  expect(B.asStored(null)).toBe(null);
+  expect(B.downloadName(site, 'Kira sözleşmesi')).toBe('Kira sözleşmesi.pdf');   // uzantı depodaki yoldan
+});
+
+test('toplantı paketi: telefonda pencere/blob yok → dosya olarak paylaşılır (çökmez); webde pencere açılır ve satır içi betik yok', async () => {
+  const M = await load(`export * from '${D}meeting.js'; export { host } from '${D}host.js';`);
+  const args = { org: 'Atakum Sitesi', m: { id: 'abcdef123456', title: 'Olağan genel kurul', kind: 'olagan', held_at: '2026-12-23T16:00:00Z', place: 'Ataköy', agenda: ['Açılış'] },
+    d: { units: [{ id: 'u1', block: 'A', no: '1', share: 1, sector: 'site' }], residents: [], charges: [], expenses: [], requests: [], budgets: [] }, replies: [] };
+  // Telefon: document ve window.open yok.
+  let saved = null;
+  M.host.saveFile = async (name, bytes, type) => { saved = { name, bytes, type }; return true; };
+  expect(typeof document).toBe('undefined');
+  const ok = await M.openMeetingPack(args);
+  expect(ok).toBe(true);
+  expect(saved.name).toBe('toplanti-paketi-abcdef12.html');
+  expect(saved.type).toBe('text/html');
+  const html = new TextDecoder().decode(saved.bytes);
+  expect(html).toContain('Atakum Sitesi');
+  expect(html).not.toMatch(/<script\b|onclick=/i);                                // satır içi betik (içerik güvenliği kuralı) yok
+  expect(html).not.toContain('Yazdır / PDF olarak kaydet');                       // çalışmayan düğme kaldırıldı; yazdırmayı açan sayfa tetikler
+});
+
+test('giriş noktaları: Dosya seç telefonda kamera ve galeri de sunar; belge listeleri ham yolla da indirir', () => {
+  const f = readFileSync(new URL('../app/src/app-ui/forms.tsx', import.meta.url), 'utf8');
+  expect(f).toContain("title={t('Kamerayla çek')}");
+  expect(f).toContain("title={t('Galeriden seç')}");
+  expect(f).toContain("(camera || kind === 'doc')");
+  const b = readFileSync(D + 'backend.js', 'utf8');
+  for (const fn of ['fileUrl', 'downloadFile', 'downloadName']) expect(b, fn).toMatch(new RegExp(`function ${fn}\\([^)]*\\)\\{\\n(?:.*\\n)?\\s+v = asStored\\(v\\);`));
+});
