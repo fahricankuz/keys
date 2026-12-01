@@ -1,6 +1,7 @@
 // Kurumsal ödeme kuruma bağlı: yönetici Kurumlar → "Ödeme iste" ile master yöneticiye istek açar (tutar sözleşme bedelinden dolar,
 // açıklama kodu kurumun kodu); Hesaplar'da kurum yöneticisinin satırında "Mülke bağlanmadı" yazmaz, "Kurum" kutusu görünür.
 // Master yönetici ana ekranda "Ödeme bekliyor" kartını görür, dekont yükler; ödendi denince kart kaybolur ve sözleşme uzar.
+import { pickDate } from './tarih-yardimci.mjs';
 import { test, expect } from '@playwright/test';
 import { serveDist, seed, PW, ensureDist, ID, pickRole } from './app-helpers.mjs';
 import { watchErrors } from './helpers.mjs';
@@ -44,7 +45,7 @@ test('yönetici kurumdan ödeme ister; müşteri kartı görür, dekont yükler;
   await expect(page.getByLabel('Tutar (₺)')).toHaveValue('500');
   await expect(page.getByLabel('Birim sayısı')).toHaveValue('12');
   await page.getByLabel('Dönem (YYYY-AA)').fill('2026-12');
-  await page.getByLabel('Son ödeme', { exact: true }).fill('2026-12-10');
+  await pickDate(page, 'Son ödeme', '2026-12-10');
   await page.getByRole('button', { name: 'İsteği gönder' }).click();
   await expect(page.getByText(/e-postayla gönderildi \(KOD234\)/)).toBeVisible();
   let d = await db(page);

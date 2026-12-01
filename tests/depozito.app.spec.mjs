@@ -2,6 +2,7 @@
 // kiracı Mağazam'da kendi depozitosunu görür; Kira ekranında otomatik kira ve ortak gider kartı.
 import { test, expect } from '@playwright/test';
 import { serveDist, seed, PW, ensureDist, ID , pickRole } from './app-helpers.mjs';
+import { pickDate } from './tarih-yardimci.mjs';
 import { watchErrors } from './helpers.mjs';
 
 const DIST = new URL('../app/dist-fake', import.meta.url).pathname;
@@ -46,7 +47,7 @@ test('yönetim teminat mektubu girer; Özet’te depozito ve süresi yaklaşan m
   await page.getByLabel('Depozito tutarı').fill('6000');
   await page.getByRole('checkbox', { name: 'Teminat mektubu' }).click();
   await page.getByLabel('Banka').fill('Garanti BBVA');
-  await page.getByLabel('Mektubun bitişi', { exact: true }).fill(soon);
+  await pickDate(page, 'Mektubun bitişi', soon);
   await expect(page.getByText('Bitişe 30 ve 7 gün kala sana hatırlatma gider.')).toBeVisible();
   await page.getByRole('button', { name: 'Sözleşmeyi kaydet' }).click();
   await expect.poll(async () => page.evaluate(() => JSON.parse(localStorage.getItem('__fakedb')).tables.site_units[0].deposit_kind)).toBe('teminat');

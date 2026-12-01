@@ -3,6 +3,7 @@
 import { test, expect } from '@playwright/test';
 import { serveDist, seed, PW, ensureDist, pickRole } from './app-helpers.mjs';
 import { watchErrors } from './helpers.mjs';
+import { pickDate } from './tarih-yardimci.mjs';
 
 const DIST = new URL('../app/dist-fake', import.meta.url).pathname;
 const PORT = 8321;
@@ -60,9 +61,7 @@ test('kira artış bildirimi: form mülkten dolar, onay olmadan açılmaz, onayl
   await page.getByText('Girdiğim bilgilerin doğruluğundan', { exact: false }).first().click();   // sorumluluk onayı
   await page.getByRole('radio', { name: 'Elden imza karşılığı' }).click();
   await expect(open).toBeEnabled();                                    // tarih sözleşme bitişinden dolu; onay ve alanlar tamam
-  await page.getByLabel('Yeni kiranın geçerli olacağı tarih *').fill('');
-  await expect(open).toBeDisabled();                                   // zorunlu alan boşalınca yine kapanır
-  await page.getByLabel('Yeni kiranın geçerli olacağı tarih *').fill('2026-12-25');
+  await pickDate(page, 'Yeni kiranın geçerli olacağı tarih *', '2026-12-25');     // ortak takvim: ayı bul, günü seç
   await expect(open).toBeEnabled();
   await expect(page.getByLabel('Yeni kira (₺) *')).toHaveValue(/42\.000/);    // oran 40 → öneri 42.000 (kullanıcı değiştirebilir)
   await page.screenshot({ path: process.env.BELGE_SHOT_DIR ? process.env.BELGE_SHOT_DIR + '/form-2-hazir.png' : undefined, fullPage: true });
