@@ -1,17 +1,17 @@
 // Blog ve destek sayfalarını üretir: `node scripts/blog/build.mjs` (app/ klasöründe).
-// Çıktı: public/blog/index.html, public/blog/<yazı>.html, public/blog/rss.xml,
-// public/destek/index.html ve site haritasındaki blog satırları. CSP başlığını derlemede harden-html ekler.
+// Yazılar app/content/blog/*.md (posts.mjs okur); önce kalite kapısı (validate) çalışır, hata varsa hiçbir dosya yazılmaz.
+// Çıktı: public/blog/index.html, public/blog/<yazı>.html, public/blog/<kategori>.html, public/blog/rss.xml,
+// public/destek/index.html, site haritasındaki blog satırları ve llms.txt. CSP başlığını derlemede harden-html ekler.
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { POSTS, CATEGORIES } from './posts.mjs';
+import { POSTS, CATEGORIES, SEGMENTS, validate } from './posts.mjs';
+import { ORG } from '../org.mjs';
 import { destekPage } from './destek.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PUB = join(HERE, '../../public');
 const SITE = 'https://anahtar.io';
-// Uygulama içindeki sayfalar (src/site/segments.ts → SEGMENT_SLUGS ile aynı).
-const SEGMENTS = ['mulk-sahibi', 'kiraci', 'emlak-ofisi', 'site-yonetimi', 'avm', 'gyo', 'depo-lojistik', 'family-office'];
 const LOGO = readFileSync(join(HERE, 'logo.svg'), 'utf8');
 let logoN = 0;
 const logo = () => LOGO.replaceAll('LOGOID', 'lg' + (++logoN));
@@ -23,8 +23,6 @@ const words = (html) => html.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolea
 const minutes = (p) => Math.max(2, Math.round(words(p.body) / 200));
 const MARK = { hukuk: '§', vergi: '%', rehber: '✓', odeme: '₺' };
 const KEYHOLE = `<svg class="key" viewBox="0 0 100 100" aria-hidden="true"><path fill="currentColor" d="M50 8a24 24 0 0 1 13 44.2L70 92H30l7-39.8A24 24 0 0 1 50 8Z"/></svg>`;
-
-const ORG = { '@type': 'Organization', name: 'anahtar', url: SITE, logo: { '@type': 'ImageObject', url: SITE + '/icon-512.png' } };
 
 export function head({ title, description, path, type = 'website', image, extra = '', jsonld = [], noindex = false }) {
   const url = SITE + path;
@@ -64,20 +62,22 @@ export function bar(active) {
   const a = (href, label, key, cls = '') => `<a href="${href}"${cls ? ` class="${cls}"` : ''}${active === key ? ' aria-current="page"' : ''}>${label}</a>`;
   return `<header class="bar"><div class="wrap">
 <a class="logo" href="/" aria-label="anahtar ana sayfa">${logo()}</a>
-<nav aria-label="Site">${a('/cozumler', 'Çözümler', 'cozum', 'hide-s')}${a('/kira-artis-hesaplama', 'Kira artışı hesapla', 'hesap', 'hide-s')}${a('/blog/', 'Blog', 'blog')}${a('/destek/', 'Destek', 'destek', 'hide-s')}${a('/giris', 'Giriş yap', 'giris', 'hide-s')}${a('/kayit', 'Ücretsiz dene', '', 'btn')}</nav>
+<nav aria-label="Site">${a('/cozumler/', 'Çözümler', 'cozum', 'hide-s')}${a('/kira-artis-hesaplama/', 'Kira artışı hesapla', 'hesap', 'hide-s')}${a('/blog/', 'Blog', 'blog')}${a('/destek/', 'Destek', 'destek', 'hide-s')}${a('/giris', 'Giriş yap', 'giris', 'hide-s')}${a('/kayit', 'Ücretsiz dene', '', 'btn')}</nav>
 </div></header>`;
 }
 
 export function foot() {
   return `<footer class="foot"><div class="wrap">
 <span>© ${new Date().getFullYear()} anahtar · Kiracı ile mülk sahibi aynı sayfada.</span>
-<nav aria-label="Alt bağlantılar"><a href="/">Ana sayfa</a><a href="/kira-artis-hesaplama">Kira artış hesaplama</a><a href="/depozito-hesaplama">Depozito hesaplama</a><a href="/blog/">Blog</a><a href="/destek/">Destek</a><a href="/kurumsal">Kurumsal</a><a href="/gizlilik/">Gizlilik ve KVKK</a><a href="/kosullar/">Kullanım koşulları</a><a href="mailto:info@anahtar.io">info@anahtar.io</a></nav>
+<nav aria-label="Alt bağlantılar"><a href="/">Ana sayfa</a><a href="/kira-artis-hesaplama/">Kira artış hesaplama</a><a href="/depozito-hesaplama/">Depozito hesaplama</a><a href="/blog/">Blog</a><a href="/destek/">Destek</a><a href="/kurumsal/">Kurumsal</a><a href="/gizlilik/">Gizlilik ve KVKK</a><a href="/kosullar/">Kullanım koşulları</a><a href="mailto:info@anahtar.io">info@anahtar.io</a></nav>
 </div></footer>`;
 }
 
 const tag = (cat) => `<span class="tag t-${CATEGORIES[cat].tone}">${CATEGORIES[cat].name}</span>`;
+const postPath = (p) => `/blog/${p.slug}/`;
+const catPath = (k) => `/blog/${CATEGORIES[k].slug}/`;
 const cover = (p, cls = '') => `<div class="cover c-${CATEGORIES[p.category].tone} ${cls}" aria-hidden="true">${KEYHOLE}<span class="big">${MARK[p.category]}</span></div>`;
-const card = (p) => `<a class="post" href="/blog/${p.slug}">${cover(p)}<div class="in">${tag(p.category)}<h3>${esc(p.h1)}</h3><p>${esc(p.summary)}</p><span class="meta"><time datetime="${p.date}">${human(p.date)}</time> · ${minutes(p)} dk okuma</span></div></a>`;
+const card = (p) => `<a class="post" href="${postPath(p)}">${cover(p)}<div class="in">${tag(p.category)}<h3>${esc(p.h1)}</h3><p>${esc(p.summary)}</p><span class="meta"><time datetime="${p.date}">${human(p.date)}</time> · ${minutes(p)} dk okuma</span></div></a>`;
 
 /** h2'lere id verir (yoksa) ve içindekiler listesini döner. */
 function toc(body) {
@@ -93,7 +93,7 @@ function toc(body) {
 function article(p) {
   const { html, items } = toc(p.body);
   const list = `<ol>${items.map(([id, t]) => `<li><a href="#${id}">${t}</a></li>`).concat(p.faq.length ? ['<li><a href="#sss">Sık sorulanlar</a></li>'] : [], p.sources && p.sources.length ? ['<li><a href="#kaynaklar">Kaynaklar</a></li>'] : []).join('')}</ol>`;
-  const path = '/blog/' + p.slug;
+  const path = postPath(p);
   const related = p.related.map((s) => POSTS.find((x) => x.slug === s)).filter(Boolean);
   const share = encodeURIComponent(SITE + path);
   const jsonld = [
@@ -108,7 +108,8 @@ function article(p) {
       '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
         { '@type': 'ListItem', position: 1, name: 'Ana sayfa', item: SITE + '/' },
         { '@type': 'ListItem', position: 2, name: 'Blog', item: SITE + '/blog/' },
-        { '@type': 'ListItem', position: 3, name: p.h1, item: SITE + path }
+        { '@type': 'ListItem', position: 3, name: CATEGORIES[p.category].name, item: SITE + catPath(p.category) },
+        { '@type': 'ListItem', position: 4, name: p.h1, item: SITE + path }
       ]
     },
     ...(p.faq.length ? [{ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: p.faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) }] : [])
@@ -118,12 +119,12 @@ function article(p) {
 <body>
 ${bar('blog')}
 <main class="wrap">
-<ol class="crumbs" aria-label="Konum"><li><a href="/">Ana sayfa</a></li><li><a href="/blog/">Blog</a></li><li aria-current="page">${esc(CATEGORIES[p.category].name)}</li></ol>
+<ol class="crumbs" aria-label="Konum"><li><a href="/">Ana sayfa</a></li><li><a href="/blog/">Blog</a></li><li><a href="${catPath(p.category)}">${esc(CATEGORIES[p.category].name)}</a></li></ol>
 <div class="article-head">
 ${tag(p.category)}
 <h1 style="margin-top:14px">${esc(p.h1)}</h1>
 <p class="lead">${esc(p.description)}</p>
-<p class="meta"><span>Yayın: <time datetime="${p.date}">${human(p.date)}</time></span>${p.updated && p.updated !== p.date ? `<span>Güncelleme: <time datetime="${p.updated}">${human(p.updated)}</time></span>` : ''}<span>${minutes(p)} dk okuma</span><span>Yayıncı: anahtar (Devredin Bilgi Teknolojileri A.Ş.)</span></p>
+<p class="meta"><span>Hazırlayan: anahtar editör ekibi</span><span>Son kontrol: <time datetime="${p.updated}">${human(p.updated)}</time></span><span>Yayın: <time datetime="${p.date}">${human(p.date)}</time></span><span>${minutes(p)} dk okuma</span><span>Yayıncı: <a href="/destek/#sirket">anahtar (Devredin Bilgi Teknolojileri A.Ş.)</a></span></p>
 </div>
 ${cover(p, 'article-cover')}
 <div class="article">
@@ -155,7 +156,7 @@ function index() {
   const cats = Object.keys(CATEGORIES).filter((k) => sorted.some((p) => p.category === k));
   const jsonld = [
     { '@context': 'https://schema.org', '@type': 'Blog', name: 'anahtar blog', url: SITE + '/blog/', inLanguage: 'tr-TR', publisher: ORG,
-      blogPost: sorted.map((p) => ({ '@type': 'BlogPosting', headline: p.h1, url: SITE + '/blog/' + p.slug, datePublished: p.date })) },
+      blogPost: sorted.map((p) => ({ '@type': 'BlogPosting', headline: p.h1, url: SITE + postPath(p), datePublished: p.date, dateModified: p.updated })) },
     { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Ana sayfa', item: SITE + '/' }, { '@type': 'ListItem', position: 2, name: 'Blog', item: SITE + '/blog/' }] }
   ];
@@ -168,12 +169,45 @@ ${bar('blog')}
 <h1>Kira işleri, sade anlatımla.</h1>
 <p class="lead">Kira artışından depozitoya, stopajdan tahliyeye: kiracılar ve mülk sahipleri için kanuna dayalı, örnekli rehberler.</p>
 </section>
-<a class="feature" href="/blog/${top.slug}">${cover(top)}<div class="body">${tag(top.category)}<h2>${esc(top.h1)}</h2><p>${esc(top.description)}</p><span class="meta"><time datetime="${top.date}">${human(top.date)}</time> · ${minutes(top)} dk okuma</span></div></a>
-<nav class="filters" aria-label="Konular">${cats.map((k) => `<a href="#${k}">${CATEGORIES[k].name}</a>`).join('')}</nav>
+<a class="feature" href="${postPath(top)}">${cover(top)}<div class="body">${tag(top.category)}<h2>${esc(top.h1)}</h2><p>${esc(top.description)}</p><span class="meta"><time datetime="${top.date}">${human(top.date)}</time> · ${minutes(top)} dk okuma</span></div></a>
+<nav class="filters" aria-label="Konular">${cats.map((k) => `<a href="${catPath(k)}">${CATEGORIES[k].name}</a>`).join('')}</nav>
 ${cats.map((k) => {
     const list = sorted.filter((p) => p.category === k && p !== top);
-    return list.length ? `<section id="${k}"><h2 class="cat-title">${CATEGORIES[k].name}</h2><div class="posts">${list.map(card).join('')}</div></section>` : '';
+    return list.length ? `<section id="${k}"><h2 class="cat-title"><a href="${catPath(k)}">${CATEGORIES[k].name}</a></h2><div class="posts">${list.map(card).join('')}</div></section>` : '';
   }).join('\n')}
+<section class="cta-band"><div><h2>Kirayı kağıt ve WhatsApp'tan kurtar.</h2><p>Ödemeler, dekontlar, talepler ve sözleşme tarihleri kiracı ile mülk sahibinde aynı ekranda.</p></div><a class="btn light" href="/kayit">Ücretsiz dene</a></section>
+</main>
+${foot()}
+</body>
+</html>
+`;
+}
+
+/** Kategori sayfası (/blog/<kategori>/): kategorideki yazılar, yeniden eskiye. */
+function category(k) {
+  const c = CATEGORIES[k], path = catPath(k);
+  const list = POSTS.filter((p) => p.category === k).sort((a, b) => (a.date < b.date ? 1 : -1));
+  const jsonld = [
+    { '@context': 'https://schema.org', '@type': 'CollectionPage', name: `${c.name} yazıları`, description: c.intro, url: SITE + path, inLanguage: 'tr-TR', publisher: ORG,
+      isPartOf: { '@type': 'Blog', name: 'anahtar blog', url: SITE + '/blog/' },
+      mainEntity: { '@type': 'ItemList', itemListElement: list.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: SITE + postPath(p), name: p.h1 })) } },
+    { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Ana sayfa', item: SITE + '/' }, { '@type': 'ListItem', position: 2, name: 'Blog', item: SITE + '/blog/' },
+      { '@type': 'ListItem', position: 3, name: c.name, item: SITE + path }] }
+  ];
+  const others = Object.keys(CATEGORIES).filter((x) => POSTS.some((p) => p.category === x));
+  return `${head({ title: `${c.name}: kiracı ve mülk sahibi rehberleri | anahtar`, description: c.intro, path, jsonld })}
+<body>
+${bar('blog')}
+<main class="wrap">
+<ol class="crumbs" aria-label="Konum"><li><a href="/">Ana sayfa</a></li><li><a href="/blog/">Blog</a></li><li aria-current="page">${esc(c.name)}</li></ol>
+<section class="blog-hero">
+<span class="label">anahtar blog</span>
+<h1>${esc(c.name)}</h1>
+<p class="lead">${esc(c.intro)}</p>
+</section>
+<nav class="filters" aria-label="Konular">${others.map((x) => `<a href="${catPath(x)}"${x === k ? ' aria-current="page"' : ''}>${CATEGORIES[x].name}</a>`).join('')}</nav>
+<section><div class="posts">${list.map(card).join('')}</div></section>
 <section class="cta-band"><div><h2>Kirayı kağıt ve WhatsApp'tan kurtar.</h2><p>Ödemeler, dekontlar, talepler ve sözleşme tarihleri kiracı ile mülk sahibinde aynı ekranda.</p></div><a class="btn light" href="/kayit">Ücretsiz dene</a></section>
 </main>
 ${foot()}
@@ -184,7 +218,7 @@ ${foot()}
 
 function rss() {
   const sorted = [...POSTS].sort((a, b) => (a.date < b.date ? 1 : -1));
-  const item = (p) => `<item><title>${esc(p.h1)}</title><link>${SITE}/blog/${p.slug}</link><guid>${SITE}/blog/${p.slug}</guid><pubDate>${new Date(p.date + 'T09:00:00+03:00').toUTCString()}</pubDate><category>${esc(CATEGORIES[p.category].name)}</category><description>${esc(p.description)}</description></item>`;
+  const item = (p) => `<item><title>${esc(p.h1)}</title><link>${SITE}${postPath(p)}</link><guid isPermaLink="true">${SITE}${postPath(p)}</guid><pubDate>${new Date(p.date + 'T09:00:00+03:00').toUTCString()}</pubDate><category>${esc(CATEGORIES[p.category].name)}</category><description>${esc(p.description)}</description></item>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>
 <title>anahtar blog</title><link>${SITE}/blog/</link><description>Kiracılar ve mülk sahipleri için kira rehberleri.</description><language>tr-TR</language>
@@ -209,7 +243,8 @@ function sitemap() {
     `  <url><loc>${SITE}/cozumler/</loc></url>`,
     ...SEGMENTS.map((x) => `  <url><loc>${SITE}/cozumler/${x}/</loc></url>`),
     `  <url><loc>${SITE}/blog/</loc><lastmod>${last}</lastmod></url>`,
-    ...POSTS.map((p) => `  <url><loc>${SITE}/blog/${p.slug}/</loc><lastmod>${p.updated || p.date}</lastmod></url>`),
+    ...Object.keys(CATEGORIES).filter((k) => POSTS.some((p) => p.category === k)).map((k) => `  <url><loc>${SITE}${catPath(k)}</loc><lastmod>${POSTS.filter((p) => p.category === k).map((p) => p.updated).sort().pop()}</lastmod></url>`),
+    ...POSTS.map((p) => `  <url><loc>${SITE}${postPath(p)}</loc><lastmod>${p.updated || p.date}</lastmod></url>`),
 
   ];
   writeFileSync(file, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${lines.join('\n')}\n</urlset>\n`);
@@ -231,7 +266,8 @@ function llms() {
 - [Destek merkezi](${SITE}/destek/)
 
 ## Blog
-${POSTS.map((p) => `- [${p.h1}](${SITE}/blog/${p.slug}/): ${p.description}`).join('\n')}
+${Object.keys(CATEGORIES).filter((k) => POSTS.some((p) => p.category === k)).map((k) => `- [${CATEGORIES[k].name}](${SITE}${catPath(k)}): ${CATEGORIES[k].intro}`).join('\n')}
+${POSTS.map((p) => `- [${p.h1}](${SITE}${postPath(p)}): ${p.description}`).join('\n')}
 
 ## Yasal
 - [Gizlilik ve KVKK](${SITE}/gizlilik/)
@@ -243,7 +279,11 @@ ${POSTS.map((p) => `- [${p.h1}](${SITE}/blog/${p.slug}/): ${p.description}`).joi
 const write = (rel, html) => { const f = join(PUB, rel); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, html); };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const errs = validate(POSTS);
+  if (errs.length) { console.error('Blog kalite kapısı geçmedi:\n- ' + errs.join('\n- ')); process.exit(1); }
   write('blog/index.html', index());
+  // /blog/<kategori>/index.html kopyasını derlemede harden-html üretir.
+  for (const k of Object.keys(CATEGORIES)) if (POSTS.some((p) => p.category === k)) write(`blog/${CATEGORIES[k].slug}.html`, category(k));
   for (const p of POSTS) {
     // /blog/<yazı>/index.html kopyasını derlemede harden-html üretir.
     write(`blog/${p.slug}.html`, article(p));

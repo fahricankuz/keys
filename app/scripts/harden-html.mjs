@@ -11,6 +11,7 @@
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { ORG } from './org.mjs';
 
 const out = process.argv[2];
 if (!out) { console.error('Kullanım: node scripts/harden-html.mjs <klasör>'); process.exit(1); }
@@ -94,10 +95,6 @@ const NOINDEX_PAGES = /^(giris|kayit|sifre|yeni-sifre|dogrula|katil|duyuru-iptal
 // Paylaşım önizlemesi (WhatsApp, X, LinkedIn): marka görseli app/public/og/anahtar.jpg (1200x630, scripts/blog/og.mjs marka).
 const OG_IMAGE = 'https://anahtar.io/og/anahtar.jpg';
 const SEGMENT_NAMES = { 'mulk-sahibi': 'Mülk sahibi', kiraci: 'Kiracı', 'emlak-ofisi': 'Emlak ofisi', 'site-yonetimi': 'Site yönetimi', avm: 'AVM', gyo: 'GYO', 'depo-lojistik': 'Depo ve lojistik', 'family-office': 'Aile ofisi' };
-const ORG = { '@type': 'Organization', '@id': 'https://anahtar.io/#org', name: 'anahtar', alternateName: 'anahtar.io', legalName: 'DEVREDİN BİLGİ TEKNOLOJİLERİ YAZILIM VE TİCARET ANONİM ŞİRKETİ',
-  url: 'https://anahtar.io/', logo: { '@type': 'ImageObject', url: 'https://anahtar.io/icon-512.png' },
-  sameAs: ['https://www.instagram.com/anahtar_io/', 'https://www.tiktok.com/@anahtar.io', 'https://www.facebook.com/share/19o78yxmTv/', 'https://x.com/anahtar_io'],
-  contactPoint: { '@type': 'ContactPoint', contactType: 'customer support', email: 'info@anahtar.io', availableLanguage: ['tr', 'en'] } };
 /** Sayfada görünen bilgiyi yansıtan yapılandırılmış veri: ana sayfada kuruluş, site ve uygulama; çözüm sayfalarında yol (breadcrumb). */
 const jsonLd = (key) => {
   const g = [];
