@@ -8,12 +8,13 @@ const config = read('app/src/domain/config.js');
 const URLS = ['https://www.instagram.com/anahtar_io/', 'https://www.tiktok.com/@anahtar.io', 'https://www.facebook.com/share/19o78yxmTv/', 'https://x.com/anahtar_io'];
 
 test('hesap adresleri yapılandırmada, bio sayfasında ve sameAs’ta aynı', () => {
+  expect(read('app/scripts/harden-html.mjs')).toContain("import { ORG } from './org.mjs';");
   const bio = read('app/public/merhaba/index.html');
-  const harden = read('app/scripts/harden-html.mjs');
+  const org = read('app/scripts/org.mjs');   // ana sayfa (harden-html) ve blog aynı Organization kaydını kullanır
   for (const u of URLS) {
     expect(config, u).toContain(`url: '${u}'`);
     expect(bio, u).toContain(`href="${u}"`);
-    expect(harden, u).toContain(`'${u}'`);
+    expect(org, u).toContain(`'${u}'`);
   }
 });
 
