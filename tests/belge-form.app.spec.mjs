@@ -65,8 +65,12 @@ test('kira artış bildirimi: form mülkten dolar, onay olmadan açılmaz, onayl
   await expect(open).toBeEnabled();
   await expect(page.getByLabel('Yeni kira (₺) *')).toHaveValue(/42\.000/);    // oran 40 → öneri 42.000 (kullanıcı değiştirebilir)
   await page.screenshot({ path: process.env.BELGE_SHOT_DIR ? process.env.BELGE_SHOT_DIR + '/form-2-hazir.png' : undefined, fullPage: true });
-  // Masaüstünde belge yeni sekmede PDF olarak açılır (içeriği tests/belge-form-pdf.spec.mjs doğrular); başsız tarayıcıda PDF görüntüleyici yoktur: indirme ya da blob adresi yeter.
-  const [popup] = await Promise.all([context.waitForEvent('page'), open.click()]);
-  await Promise.race([popup.waitForEvent('download'), expect.poll(() => popup.url(), { timeout: 15000 }).toMatch(/^blob:/)]);
+  // Masaüstünde belge yeni sekmede PDF olarak açılır (içeriği tests/belge-form-pdf.spec.mjs doğrular): üretilen PDF blob'u izlenir (başsız tarayıcıda görüntüleyici yoktur).
+  await page.evaluate(() => { window.__pdf = []; const o = URL.createObjectURL.bind(URL); URL.createObjectURL = (b) => { window.__pdf.push({ type: b.type, size: b.size }); return o(b); }; });
+  const popup = context.waitForEvent('page');
+  await open.click();
+  const sekme = await popup;
+  await expect.poll(() => page.evaluate(() => window.__pdf.find((x) => x.type === 'application/pdf')?.size || 0), { timeout: 20000 }).toBeGreaterThan(20000);   // Inter gömülü PDF
   await expect(page.getByText('PDF hazırlanamadı')).toHaveCount(0);
+  await sekme.close();
 });
