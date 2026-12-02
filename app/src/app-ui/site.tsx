@@ -4,9 +4,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DateInput } from './datepick';
 import { useRouter } from 'expo-router';
-import { Linking, Platform, TextInput, View } from 'react-native';
+import { TextInput, View } from 'react-native';
 import { t } from '../domain/i18n';
-import { humanError, inviteLink, fileUrl } from '../domain/backend';
+import { humanError, inviteLink, openFile } from '../domain/backend';
+import { outputPdf } from '../domain/pdf-out';
+import { buildSiteReportPdf } from '../domain/site-report-pdf';
 import { myOrgs, orgCan, hasModule, sectorSections, PORTFOLIO_SECTORS } from '../domain/org';
 import {
   KINDS, MODES, kindLabel, unitLabel, distribute, unpaidOf, lateFee, loadSiteAdmin, saveUnit, deleteUnit, parseUnits, importUnits,
@@ -85,8 +87,7 @@ function ChargeRow({ x, unit, can, reload, row, first }: { x: any; unit: any; ca
   const [opened, setOpened] = useState(!row || x.status === 'review');
   const [askDel, setAskDel] = useState(false);
   const act = async (fn: () => Promise<any>) => { setErr(null); try { await fn(); reload(); } catch (e) { setErr(humanError(e)); } };
-  // Web: yeni sekme; telefon: sistem görüntüleyicisi (telefonda window.open yoktur, düğme sessizce çalışmıyordu).
-  const open = async () => { const u = await fileUrl('sb:' + x.receipt_path); if (!u) return; if (Platform.OS === 'web') window.open(u, '_blank'); else Linking.openURL(u).catch(() => {}); };
+  const open = () => { openFile('sb:' + x.receipt_path, x.receipt_name || t('dekont')); };   // web: yeni sekme; telefon: cihaza indirilip açılır (tarayıcı ve sunucu adresi görünmez)
   const head = unit ? unitLabel(unit) + ' · ' + kindLabel(x.kind, x.title) : kindLabel(x.kind, x.title);
   // Yöneticinin kendi dairesi (malik ya da kiracı olarak): kendi ödemesini onaylarken şeffaflık için etiket.
   const own = mySiteUnits().some((u: any) => u.unit_id === x.unit_id);
@@ -709,6 +710,23 @@ function Report({ d, org }: { d: any; org: string }) {
     </Row>
   );
   const title = period === 'year' ? t('{year} yıllık yönetim raporu', { year: ref.slice(0, 4) }) : t('{month} yönetim raporu', { month: monthYear(ref.slice(0, 7)) });
+  const budgetRows = r.budget ? r.budget.items.map((it: any) => {
+    const used = r.expenses.filter((e: any) => e.cat.toLocaleLowerCase('tr') === String(it.cat).toLocaleLowerCase('tr')).reduce((a: number, e: any) => a + e.total, 0);
+    const plan = amountIn(Number(it.amount) * share, periodEnd, pc, table);
+    return { cat: it.cat, used, plan, over: plan != null && used > plan };
+  }) : [];
+  // PDF: ekrandaki rapor A4 belge olarak (masaüstünde yeni sekme, telefonda dosya olarak kaydedilir / paylaşılır).
+  const pdf = () => outputPdf('yonetim-raporu-' + ref.slice(0, 7) + '.pdf', title, () => buildSiteReportPdf({
+    org, title, units: r.units, now: new Date(),
+    cards: [{ label: t('İstenen'), value: M(charged) }, { label: t('Tahsil edilen'), value: M(got) }, { label: t('Giderler'), value: M(spent) }],
+    charges: r.charges.map((x: any) => [kindLabel(x.kind), M(x.collected), M(x.charged)]),
+    fxDiff: Math.round(r.fxDiff) ? [t('Kur farkı'), M(r.fxDiff)] : null,
+    expenses: r.expenses.map((x: any) => [x.cat, M(x.total)]),
+    budget: r.budget ? { year: r.budget.year, rows: budgetRows.map((x: any) => [x.cat, M(x.used), M(x.plan)]) } : null,
+    debtors: r.debtors.map((x: any) => [x.unit, M(x.unpaid)]),
+    requests: t('Talepler') + ': ' + t('{n} açıldı', { n: r.requests.opened }) + ' · ' + t('{n} açık bekliyor', { n: r.requests.open }),
+    note: charged ? t('Tahsilat oranı') + ' ' + percent((got / charged) * 100, 0) : undefined
+  }));
   return (
     <Stack>
       <Row wrap>
@@ -731,11 +749,7 @@ function Report({ d, org }: { d: any; org: string }) {
         {r.expenses.length ? <View><Label>{t('Giderler')}</Label>{r.expenses.map((x: any, i: number) => line(x.cat, M(x.total), i))}</View> : null}
         {r.budget ? (
           <View><Label>{t('İşletme projesi {year} · harcanan / öngörülen', { year: r.budget.year })}</Label>
-            {r.budget.items.map((it: any, i: number) => {
-              const used = r.expenses.filter((e: any) => e.cat.toLocaleLowerCase('tr') === String(it.cat).toLocaleLowerCase('tr')).reduce((a: number, e: any) => a + e.total, 0);
-              const plan = amountIn(Number(it.amount) * share, periodEnd, pc, table);
-              return line(it.cat, M(used) + ' / ' + M(plan), i, plan != null && used > plan);
-            })}
+            {budgetRows.map((x: any, i: number) => line(x.cat, M(x.used) + ' / ' + M(x.plan), i, x.over))}
           </View>
         ) : null}
         <View><Label>{t('Borçlu daireler')}</Label>{r.debtors.length ? r.debtors.map((x: any, i: number) => line(x.unit, M(x.unpaid), i, true)) : <Muted>{t('Gecikmiş borç yok.')}</Muted>}</View>
@@ -745,7 +759,7 @@ function Report({ d, org }: { d: any; org: string }) {
       {!isCommercial(d.sector) ? <CashCard d={d} oid="" can={() => false} reload={() => {}} from={r.from} to={periodEnd}
         title={period === 'year' ? t('{year} kasası', { year: ref.slice(0, 4) }) : t('{month} kasası', { month: monthYear(ref.slice(0, 7)) })} /> : null}
       <RevenueChart charges={d.charges} endMonth={endMonth} cur={pc} table={table} />
-      {typeof window !== 'undefined' && (window as any).print ? <Button kind="ghost" title={t('Yazdır / PDF')} onPress={() => (window as any).print()} style={{ alignSelf: 'flex-start' }} /> : null}
+      <Button kind="ghost" title={t('PDF indir')} onPress={pdf} style={{ alignSelf: 'flex-start' }} />
       <Muted>{t('Bu rapor her ayın 1’inde (yıllığı 1 Ocak’ta) “Raporlar” yetkisi olan yöneticilere e-postayla da gider.')}</Muted>
     </Stack>
   );

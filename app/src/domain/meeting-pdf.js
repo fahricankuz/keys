@@ -1,4 +1,4 @@
-/* Genel kurul toplantı paketi (PDF). İçerik eski HTML paketle (meeting.js → meetingPackHtml) aynıdır: toplantı çağrısı, hazirun cetveli,
+/* Genel kurul toplantı paketi (PDF). Toplantı çağrısı, hazirun cetveli,
    vekâletname, gelir-gider özeti, işletme projesi. Biçim yeni: anahtar kimliği (koyu başlık bandı, kırmızı "a" işareti, tek vurgulu kelime,
    bölüm başlıklarında "Anahtar Noktası" halkası, krem özet kartları, Inter). Web, telefon ve testte aynı PDF üretilir (pdf.js).
    Masaüstünde yeni sekmede PDF olarak açılır; telefonda ve dar ekranda dosya olarak kaydedilir / paylaşılır. */
@@ -9,7 +9,7 @@ import { tl, fmtFull } from './util.js';
 import { siteReport, unitLabel, sortUnits } from './site.js';
 import { Pdf, A4 } from './pdf.js';
 
-const C = { ink: '#1D1A19', brick: '#C8302E', cream: '#FAF5F0', mut: '#5C4F4A', soft: '#8A807A', line: '#D9CFC6', band: '#CFC6BF', ok: '#2A6B3A' };
+export const C = { ink: '#1D1A19', brick: '#C8302E', cream: '#FAF5F0', mut: '#5C4F4A', soft: '#8A807A', line: '#D9CFC6', band: '#CFC6BF', ok: '#2A6B3A' };
 const up = (s) => String(s).toLocaleUpperCase(locale() === 'en-GB' ? 'en' : 'tr-TR');
 const when = (v) => { const d = new Date(v); return fmtFull(d) + ' ' + d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' }); };
 const answers = () => ({ katilacak: t('Katılacağım'), katilmayacak: t('Katılmayacağım'), vekalet: t('Vekâlet verdim') });
@@ -30,7 +30,7 @@ export async function loadPdfFonts() {
 }
 
 /** Bölüm başlığı: "Anahtar Noktası" halkası + küçük büyük harfli başlık + ince çizgi. */
-function section(doc, title) {
+export function section(doc, title) {
   doc.ensure(64);
   doc.y += 10;
   const y = doc.y;
@@ -59,7 +59,7 @@ function header(doc, { org, m, now }) {
 }
 
 /** Üç özet kartı (krem, yuvarlak köşeli): etiket + büyük değer. */
-function cards(doc, items) {
+export function cards(doc, items) {
   const gap = 10, w = (doc.width - gap * (items.length - 1)) / items.length, h = 54;
   doc.ensure(h + 8);
   const y = doc.y;

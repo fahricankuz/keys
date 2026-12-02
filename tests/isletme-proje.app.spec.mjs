@@ -51,8 +51,8 @@ test('işletme projesi: taslak, oylama, onay, aidat güncelleme, ek ödenek (oyl
   await page.getByRole('link', { name: 'Projeler', exact: true }).first().click();
   await expect(page.getByRole('link', { name: 'İşletme projesi', exact: true })).toHaveCount(0);   // eski ayrı menü yok
   await page.getByRole('button', { name: `${year} işletme projesi aç` }).click();
-  await page.getByRole('button', { name: 'Personel', exact: true }).first().click();
-  await page.getByLabel('Yıllık tutar (₺)').fill('90000');
+  await page.getByRole('button', { name: 'Personel kalemini ekle' }).click();                // kalem tek dokunuşla eklenir
+  await page.getByLabel('Personel yıllık tutar (₺)').fill('90000');
   await page.getByRole('button', { name: 'Kaydet' }).click();
   await expect(page.getByText(`${year} işletme projesi`).first()).toBeVisible();
   await expect(page.getByText('₺90.000').first()).toBeVisible();

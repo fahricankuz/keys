@@ -60,6 +60,12 @@ test('telefon: arama sayfası aşağıdan yavaşça yükselir ve kapanırken aş
   // İniş yönü: kayma azalarak sıfıra gider (yukarıdan aşağı sıçrama yok).
   for (let i = 1; i < ys.length; i++) expect(ys[i]).toBeLessThanOrEqual(ys[i - 1] + 1);
 
+  // Kapat düğmesi sayfanın sol üstündedir (ortada ya da altta değil).
+  const kapat = await page.getByRole('button', { name: 'Kapat', exact: true }).first().boundingBox();
+  expect(kapat.x, 'sol kenara yakın').toBeLessThan(60);
+  expect(kapat.x + kapat.width, 'ekranın ortasına gelmez').toBeLessThan(195);
+  expect(kapat.y, 'sayfanın üst kenarında (alt sayfa ekranın alt yarısında başlar)').toBeGreaterThan(300);
+
   // Kapanış: sayfa hemen yok olmaz, aşağı iner, sonra kaldırılır.
   await page.mouse.click(195, 40);   // karartılmış arka alana dokun
   await page.waitForTimeout(80);

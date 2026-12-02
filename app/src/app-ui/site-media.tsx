@@ -3,9 +3,9 @@
    MediaList: kayıtlı eklerin gösterimi: fotoğraf küçük resim olarak, video "Videoyu oynat" ile (web'de sayfa içinde oynar,
    telefonda sistem oynatıcısı açılır). Dosyalar sitenin klasöründedir; imzalı adresle açılır. */
 import { createElement, useState } from 'react';
-import { Linking, Platform, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { t } from '../domain/i18n';
-import { fileUrl, humanError } from '../domain/backend';
+import { downloadFile, fileUrl, humanError } from '../domain/backend';
 import { SB } from '../domain/mapping';
 import { isVideoPath } from '../domain/site';
 import { Button, Text } from '../ui/kit';
@@ -51,9 +51,11 @@ function VideoItem({ path }: { path: string }) {
   const play = async () => {
     setErr(null);
     try {
+      // Web: sayfada oynatılır. Telefon: video cihaza indirilip paylaşım / açma penceresiyle açılır (tarayıcı açılmaz, sunucu adresi görünmez).
+      if (Platform.OS !== 'web') { if (!(await downloadFile(SB + path, t('Talep videosu')))) setErr(t('Video şu an açılamıyor.')); return; }
       const u = await fileUrl(SB + path);
       if (!u) { setErr(t('Video şu an açılamıyor.')); return; }
-      if (Platform.OS === 'web') setUrl(u); else Linking.openURL(u).catch(() => setErr(t('Video şu an açılamıyor.')));
+      setUrl(u);
     } catch (e) { setErr(humanError(e)); }
   };
   if (url) return (

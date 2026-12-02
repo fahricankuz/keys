@@ -98,7 +98,8 @@ test('ikinci toplantı ilk toplantıdan sonra olmalıdır (kaydederken denetleni
 
 test('yazı tipi dosyaları sitede var ve geçerli TrueType; telefonda toplantı paketi PDF dosyası olarak kaydedilir', () => {
   for (const f of ['inter-400.ttf', 'inter-700.ttf']) { const b = readFileSync(R + 'app/public/fonts/' + f); expect(b.readUInt32BE(0)).toBe(0x00010000); expect(b.length).toBeGreaterThan(100000); }
-  const m = readFileSync(D + 'meeting.js', 'utf8');
+  const m = readFileSync(D + 'pdf-out.js', 'utf8');
+  expect(readFileSync(D + 'meeting.js', 'utf8')).toContain('outputPdf(');                  // paket ortak PDF çıktısını kullanır
   expect(m).toContain("saveFile(name, bytes, 'application/pdf')");     // telefon / dar ekran
   expect(m).toContain("(window.innerWidth || 0) >= 900");               // masaüstü: yeni sekmede PDF
   expect(m).toContain("type: 'application/pdf'");

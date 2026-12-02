@@ -115,7 +115,7 @@ export function StorePurchaseSheet({ plan: plan0 = 'tek', yearly: y0 = false, un
       <Text v="small" color={c.muted} onPress={() => Linking.openURL(CONFIG.legal.privacy)} accessibilityRole="link" style={{ textDecorationLine: 'underline' }}>{t('Gizlilik politikası')}</Text>
     </Row>
   );
-  if (!available) return <Stack><Title>{t('Paketler')}</Title><Note>{t('Mağaza içi satın alma bu cihazda henüz açık değil.')}</Note>{links}<Button kind="quiet" title={t('Kapat')} onPress={close} /></Stack>;
+  if (!available) return <Stack><Title>{t('Paketler')}</Title><Note>{t('Mağaza içi satın alma bu cihazda henüz açık değil.')}</Note>{links}</Stack>;
   if (paused) {
     return (
       <Stack gap={14}>
@@ -125,7 +125,6 @@ export function StorePurchaseSheet({ plan: plan0 = 'tek', yearly: y0 = false, un
         {done ? <Text v="small" color={c.okInk}>{done}</Text> : null}
         {err ? <Text v="small" color={c.badInk}>{err}</Text> : null}
         {links}
-        <Button kind="quiet" title={t('Kapat')} onPress={close} />
       </Stack>
     );
   }
@@ -138,7 +137,6 @@ export function StorePurchaseSheet({ plan: plan0 = 'tek', yearly: y0 = false, un
         {done ? <Text v="small" color={c.okInk}>{done}</Text> : null}
         {err ? <Text v="small" color={c.badInk}>{err}</Text> : null}
         {links}
-        <Button kind="quiet" title={t('Kapat')} onPress={close} />
       </Stack>
     );
   }
@@ -246,7 +244,6 @@ export function StorePurchaseSheet({ plan: plan0 = 'tek', yearly: y0 = false, un
         {STORE_SUBS.includes(String(a.store)) ? <Button kind="quiet" title={t('Aboneliği yönet')} onPress={() => run(() => manageStore(), '')} /> : null}
       </Row>
       {links}
-      <Button kind="quiet" title={t('Kapat')} onPress={close} />
     </Stack>
   );
 }

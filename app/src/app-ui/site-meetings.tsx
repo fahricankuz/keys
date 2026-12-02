@@ -35,6 +35,12 @@ function Box({ label, value, onChange, lines = 4 }: { label: string; value: stri
   );
 }
 
+/** Toplantı paketi (PDF) yer ve gündem doldurulunca hazırlanır; eksik alanların adları döner. */
+const packMissing = (m: any): string[] => [
+  !String(m.place || '').trim() ? t('Toplantı yeri') : '',
+  !(m.agenda || []).some((a: any) => String(a || '').trim()) ? t('Gündem') : ''
+].filter(Boolean);
+
 export function PollResults({ poll, r }: { poll: any; r: any }) {
   if (!r) return null;
   const list = pollRows(poll, r);
@@ -117,9 +123,10 @@ export function Meetings({ d, org, can }: { d: any; org: any; can: (p: string) =
             {ks.length ? <Muted>{t('Kiracılar: katılacak {a} · katılmayacak {b}', { a: ks.filter((r: any) => r.answer === 'katilacak').length, b: ks.filter((r: any) => r.answer === 'katilmayacak').length })}</Muted> : null}
             {y.minutes ? <View style={{ gap: 2 }}><Text v="small" style={{ fontFamily: fonts.bodyBold }}>{t('Karar defteri notu')}</Text><Text v="small">{y.minutes}</Text></View> : null}
             <Row wrap gap={8}>
-              <Button kind="ghost" title={t('Toplantı paketi')} onPress={() => openMeetingPack({ org: org.name, m: y, d, replies: x.replies })} />
+              <Button kind="ghost" title={t('Toplantı paketi (PDF)')} disabled={packMissing(y).length > 0} onPress={() => openMeetingPack({ org: org.name, m: y, d, replies: x.replies })} />
               {write && y.status === 'cagrildi' ? <Button kind="quiet" title={t('İptal et')} onPress={() => run(() => cancelMeeting(y.id))} /> : null}
             </Row>
+            {packMissing(y).length ? <Muted>{t('PDF paketi için önce şunları doldur: {list}', { list: packMissing(y).join(', ') })}</Muted> : null}
             {write ? (
               <View style={{ gap: 8 }}>
                 <FormDocCard kind="cagri" initial={{ org: org.name, kind: y.kind === 'olaganustu' ? t('Olağanüstü genel kurul') : t('Olağan genel kurul'), date: iso(new Date(y.held_at)), time: new Date(y.held_at).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }), place: y.place || '', agenda: (y.agenda || []).join('\n'), sent: iso(new Date()) }} />

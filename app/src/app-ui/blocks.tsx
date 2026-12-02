@@ -1,7 +1,7 @@
 import { Grain } from '../ui/Grain';
 import { HERO_BG, HERO_PAD } from '../ui/layers';
 import { ReactNode, useContext, useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, StyleProp, View, ViewStyle, Image } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleProp, View, ViewStyle, Image } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { SvgXml } from 'react-native-svg';
 import { I, ic } from '../domain/icons';
@@ -9,7 +9,7 @@ import { ST, statusOf } from '../domain/logic';
 import { AdminUI, Chip, PressScale, Text } from '../ui/kit';
 import { t, locale } from '../domain/i18n';
 import { LIVE } from '../domain/config';
-import { downloadFile, fileUrl, mediaSrc, reviewOf } from '../domain/backend';
+import { downloadFile, openFile, mediaSrc, reviewOf } from '../domain/backend';
 import { useStore } from './hooks';
 import { useRoll } from '../ui/motion';
 import { tl, monthYear, parse, t0, mkey, addM } from '../domain/util';
@@ -339,7 +339,7 @@ export function FileLink({ path, label }: { path?: string; label: string }) {
   if (!path) return <Text v="small" style={{ fontFamily: fonts.bodyXBold }}>{label}</Text>;
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12 }}>
-      <PressScale onPress={async () => { const u = await fileUrl(path); if (u) Linking.openURL(u); }} accessibilityRole="link">
+      <PressScale onPress={() => { openFile(path, label); }} accessibilityRole="link">
         <Text v="small" color={c.accentText} style={{ fontFamily: fonts.bodyXBold, textDecorationLine: 'underline' }}>{label}</Text>
       </PressScale>
       <DownloadLink path={path} label={label} />

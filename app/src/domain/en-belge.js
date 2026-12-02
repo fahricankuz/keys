@@ -77,5 +77,21 @@ export const EN_BELGE = {
   'Yasal üst sınır: TÜFE %{rate}, en çok {rent}. Daha düşük bir oran ya da yeni kira girebilirsin.': 'Legal ceiling: CPI {rate}%, at most {rent}. You can enter a lower rate or a lower new rent.',
   'Galeriden seç': 'Choose from gallery',
   'Genel kurul paketi': 'General assembly pack',
-  'İkinci toplantı, ilk toplantıdan sonra olmalı.': 'The second meeting must be after the first meeting.'
+  'İkinci toplantı, ilk toplantıdan sonra olmalı.': 'The second meeting must be after the first meeting.',
+  'Aylık karşılığı yaklaşık {v}': 'About {v} per month',
+  'Borç': 'Debt',
+  'Öngörülen': 'Planned',
+  'Dosya cihaza indirilemedi. İnternet bağlantını kontrol edip yeniden dene.': 'The file could not be downloaded to your device. Check your internet connection and try again.',
+  'Gider kalemlerini ekle, yıllık tutarlarını yaz ve paylaştırma anahtarını seç. Kaydedince taslak olur; oylamaya sunulunca sakinler görür.': 'Add the expense items, enter their yearly amounts and choose the allocation key. It is saved as a draft; residents see it once it goes to a vote.',
+  'Henüz kalem yok. Yukarıdan bir gider kalemi seç.': 'No items yet. Pick an expense item above.',
+  'Kalem eklemek için dokun': 'Tap to add an item',
+  'PDF hazırlanamadı': 'Could not prepare the PDF',
+  'İnternet bağlantını kontrol edip yeniden dene.': 'Check your internet connection and try again.',
+  '{k} kalemini ekle': 'Add {k}',
+  '{k} kalemini kaldır': 'Remove {k}',
+  '{k} yıllık tutar (₺)': '{k} yearly amount (₺)',
+  'PDF hazırla': 'Prepare PDF',
+  'Geçerlilik tarihi': 'Effective date',
+  'Toplantı paketi (PDF)': 'Meeting pack (PDF)',
+  'PDF paketi için önce şunları doldur: {list}': 'Fill in the following first for the PDF pack: {list}'
 };

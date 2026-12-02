@@ -719,6 +719,17 @@ export function safeFileUrl(u){
   return ok.has(x.origin) ? x.href : null;
 }
 
+/** Dosyayı açar: web'de yeni sekmede; telefonda cihaza indirilip paylaşım / açma penceresiyle (tarayıcı ve sunucu adresi görünmez). */
+export async function openFile(v, label){
+  if (!v) return false;
+  if (Platform.OS === 'web'){
+    const u = await fileUrl(v);
+    if (u && typeof window !== 'undefined') window.open(u, '_blank');
+    return !!u;
+  }
+  return downloadFile(v, label);
+}
+
 /** Dosyayı cihaza indirir (dekont, belge, fatura). Depodaki dosya için imzalı adres "indir" olarak istenir
     (Content-Disposition: attachment); web'de bağlantı tıklatılır, telefonda tarayıcı ya da paylaşım açılır. */
 export async function downloadFile(v, label){
@@ -738,10 +749,10 @@ export async function downloadFile(v, label){
     document.body.appendChild(a); a.click(); a.remove();
     return true;
   }
-  // Telefon: önce cihaza indirilip paylaşım / "Dosyalara kaydet" penceresi açılır; olmazsa tarayıcıda açılır (kullanıcı oradan kaydeder).
+  // Telefon: dosya cihaza indirilip paylaşım / "Dosyalara kaydet" penceresi açılır. Tarayıcı hiç açılmaz: adres çubuğunda sunucu (Supabase) adresi görünmesin.
   let saved = false;
   try { saved = await host.saveUrl(url, name); } catch(e){ logCaught('Dosya cihaza indirilemedi', e); }
-  if (!saved) host.openUrl(url);
+  if (!saved){ host.notify({ title:t('İndirilemedi'), body:t('Dosya cihaza indirilemedi. İnternet bağlantını kontrol edip yeniden dene.'), icon:'doc' }); return false; }
   return true;
 }
 
