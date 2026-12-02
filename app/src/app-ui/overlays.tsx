@@ -59,7 +59,17 @@ async function downloadNativeUrl(url: string, name: string): Promise<boolean> {
     const safe = name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 120) || 'dosya';
     const dest = new File(Paths.cache, safe);
     if (dest.exists) dest.delete();
-    const file = await File.downloadFileAsync(url, dest);
+    let file = dest;
+    try { file = await File.downloadFileAsync(url, dest); }
+    catch (e) {
+      // Doğrudan indirme olmadı: baytlar alınıp dosyaya yazılır (yine tarayıcı açılmaz, Supabase adresi kullanıcıya görünmez).
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('indirme ' + res.status);
+      if (dest.exists) dest.delete();
+      dest.create({ overwrite: true });
+      await dest.write(new Uint8Array(await res.arrayBuffer()));
+      file = dest;
+    }
     const mime = MIME_BY_EXT[(safe.split('.').pop() || '').toLowerCase()] || 'application/octet-stream';
     await Sharing.shareAsync(file.uri, { mimeType: mime, UTI: UTI[mime], dialogTitle: safe });
     return true;
@@ -163,8 +173,20 @@ export function OverlayProvider({ children, renderSheet }: { children: ReactNode
             <RNAnimated.View
               style={{ width: '100%', maxWidth: 560, maxHeight: '92%', backgroundColor: c.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderBottomLeftRadius: wide ? 28 : 0, borderBottomRightRadius: wide ? 28 : 0, overflow: 'hidden',
                 opacity: wide ? slide : 1, transform: [{ translateY: slide.interpolate({ inputRange: [0, 1], outputRange: [wide ? 40 : height, 0] }) }] }}>
-              <View style={{ alignItems: 'center', paddingTop: 10 }}><View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: c.line }} /></View>
-              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingBottom: 36, gap: 14 }}>
+              {/* Kapat: sol üstte (kullanıcı tercihi); aşağıda bağımsız bir düğme aramak gerekmez. */}
+              <View style={{ height: 48, alignItems: 'center', paddingTop: 10 }}>
+                <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: c.line }} />
+                {/* Konum dış kapta verilir: PressScale konum stillerini iç katmana atar ve düğme ortada kalırdı. */}
+                <View style={{ position: 'absolute', top: 4, left: 12, width: 44, height: 44 }}>
+                  <PressScale onPress={close} accessibilityRole="button" accessibilityLabel={t('Kapat')} scaleTo={0.9}
+                    style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                    <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
+                      <Text v="small" color={c.ink} style={{ fontFamily: fonts.bodyXBold, fontSize: 14, lineHeight: 16 }}>✕</Text>
+                    </View>
+                  </PressScale>
+                </View>
+              </View>
+              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 4, paddingBottom: 36, gap: 14 }}>
                 {renderSheet(shown.name, shown.params, close)}
               </ScrollView>
             </RNAnimated.View>

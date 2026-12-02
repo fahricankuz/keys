@@ -225,11 +225,10 @@ test('ev sahibi mülkünü site dairesine bağlar; kiracı kira ile aidatı ayn�
   await expect(page.getByText('Ev sahibi üzerinden')).toBeVisible();              // kiracı ev sahibinin anahtar hesabı üzerinden bağlı
   await page.getByRole('link', { name: 'Projeler', exact: true }).first().click();               // işletme projesi artık Projeler'de
   await page.getByRole('button', { name: /işletme projesi aç$/ }).first().click();
-  await page.getByRole('button', { name: 'Asansör', exact: true }).first().click();       // kalem gider kategorilerinden seçilir
-  await page.getByLabel('Yıllık tutar (₺)').fill('48000');
-  await page.getByRole('button', { name: 'Kalem ekle' }).click();
-  await page.getByRole('button', { name: 'Temizlik', exact: true }).last().click();
-  await page.getByLabel('Yıllık tutar (₺)').last().fill('72000');
+  await page.getByRole('button', { name: 'Asansör kalemini ekle' }).click();               // kalem gider kategorilerinden tek dokunuşla eklenir
+  await page.getByLabel('Asansör yıllık tutar (₺)').fill('48000');
+  await page.getByRole('button', { name: 'Temizlik kalemini ekle' }).click();
+  await page.getByLabel('Temizlik yıllık tutar (₺)').fill('72000');
   await page.getByRole('button', { name: 'Kaydet' }).click();
   await expect(page.getByText('₺10.000').first()).toBeVisible();                           // aylık aidat toplamı: 120.000 / 12
   await expect(page.getByText('Taslak').first()).toBeVisible();
@@ -240,7 +239,8 @@ test('ev sahibi mülkünü site dairesine bağlar; kiracı kira ile aidatı ayn�
   await page.getByRole('link', { name: 'Rapor', exact: true }).first().click();
   await expect(page.getByText(/yönetim raporu$/).first()).toBeVisible();
   await expect(page.getByText('Borçlu daireler')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Yazdır / PDF' })).toBeVisible();
+  // Rapor PDF olarak indirilir (eski "Yazdır" düğmesi telefonda çalışmıyordu): masaüstünde yeni sekme, telefonda dosya.
+  await expect(page.getByRole('button', { name: 'PDF indir' })).toBeVisible();
 });
 
 test('genel kurul: yönetim çağırır ve paketi açar, yoklama açar; malik katılım bildirir ve oy verir; sonuç arsa payıyla', async ({ page }) => {

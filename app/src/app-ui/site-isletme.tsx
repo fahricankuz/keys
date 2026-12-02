@@ -4,13 +4,13 @@
    PayCard: dairelerin aylık payı (şu an → yeni); onaylanınca "Daire aidatlarını güncelle".
    SupplementForm: yıl ortası ek maliyet "ek ödenek" olarak açılır, oylanır; onaylanırsa kalemin tutarına eklenir. */
 import { useState } from 'react';
-import { View } from 'react-native';
+import { ScrollView, TextInput, View } from 'react-native';
 import { t } from '../domain/i18n';
 import { humanError } from '../domain/backend';
 import { SITE_EXPENSE_CATS, budgetAidat, budgetTotal, saveBudget, addSupplement, unitLabel } from '../domain/site';
-import { tl } from '../domain/util';
-import { Button, Field, Text } from '../ui/kit';
-import { fonts, useBreakpoint, useColors } from '../ui/theme';
+import { numRaw, numShow, tl } from '../domain/util';
+import { Button, Field, PressScale, Text } from '../ui/kit';
+import { fonts, radius, useBreakpoint, useColors } from '../ui/theme';
 import { Card, H2, Label, Muted, Row, Seg } from './blocks';
 import { MoneyField } from './forms';
 import { Pill } from './org';
@@ -20,38 +20,64 @@ export const methodLabel = (m: string) => (METHODS().find(([k]) => k === m) || M
 const num = (v: any) => Number(String(v ?? '').replace(',', '.')) || 0;
 function Err({ e }: { e: string | null }) { const c = useColors(); return e ? <Text v="small" color={c.badInk}>{e}</Text> : null; }
 
-/** Gider kalemleri ve paylaştırma formu. saved: kayıtlı bütçe (yoksa yeni yıl). */
+/** Gider kalemleri ve paylaştırma formu. saved: kayıtlı bütçe (yoksa yeni yıl).
+    Telefon düzeni: kalemler üstteki şeritten tek dokunuşla eklenir (liste uzun bir seçenek duvarı olmaz), eklenen her kalem tek satırdır:
+    ad · yıllık tutar · kaldır. Yıllık toplam ve aylık karşılığı altta durur. */
 export function BudgetEditor({ oid, year, saved, done }: { oid: string; year: number; saved?: any; done: (ok: boolean) => void }) {
-  const [b, setB] = useState<any>(saved ? { ...saved, items: (saved.items || []).map((i: any) => ({ ...i, amount: String(i.amount) })) } : { year, method: 'share', note: '', approved_on: '', items: [{ cat: '', amount: '' }] });
+  const c = useColors();
+  const [b, setB] = useState<any>(saved ? { ...saved, items: (saved.items || []).map((i: any) => ({ ...i, amount: String(i.amount) })) } : { year, method: 'share', note: '', approved_on: '', items: [] });
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const { phone } = useBreakpoint();   // telefonda kalem seçimi tek satırda kaydırılır (10 seçenek ekranı kaplamasın)
   const total = b.items.reduce((a: number, i: any) => a + num(i.amount), 0);
   const setItem = (i: number, patch: any) => setB({ ...b, items: b.items.map((x: any, j: number) => (j === i ? { ...x, ...patch } : x)) });
+  const free = SITE_EXPENSE_CATS().filter((k: string) => !b.items.some((i: any) => i.cat === k));
   return (
-    <Card gap={10}>
+    <Card gap={12}>
       <H2>{t('{year} işletme projesi', { year })}</H2>
-      <Muted>{t('Yıllık gider tahmini: kalemleri ve tutarları yaz, paylaştırma anahtarını seç. Kaydedince taslak olur; oylamaya sunulunca sakinler görür.')}</Muted>
-      {b.items.map((it: any, i: number) => (
-        <Row key={i} gap={10} wrap align="flex-end">
-          <View style={{ flexGrow: 2, flexBasis: 260, gap: 4 }}>
-            <Label>{t('Gider kalemi')}</Label>
-            <Seg scroll={phone} wrap={!phone} value={it.cat} onChange={(v: any) => setItem(i, { cat: v })} options={[...SITE_EXPENSE_CATS(), ...(it.cat && !SITE_EXPENSE_CATS().includes(it.cat) ? [it.cat] : [])].map((k: string) => [k, k] as [string, string])} />
-          </View>
-          <View style={{ flexGrow: 1, flexBasis: 130 }}><MoneyField label={t('Yıllık tutar (₺)')} value={String(it.amount ?? '')} onChange={(v) => setItem(i, { amount: v })} /></View>
-          {b.items.length > 1 ? <Button kind="quiet" title={t('Kalemi kaldır')} onPress={() => setB({ ...b, items: b.items.filter((_: any, j: number) => j !== i) })} /> : null}
-        </Row>
-      ))}
-      <Button kind="ghost" title={t('Kalem ekle')} onPress={() => setB({ ...b, items: [...b.items, { cat: '', amount: '' }] })} style={{ alignSelf: 'flex-start' }} />
-      <Row between wrap><Text v="small" style={{ fontFamily: fonts.bodyXBold }}>{t('Yıllık toplam')}</Text><Text v="h3">{tl(total)}</Text></Row>
-      <Text v="small" style={{ fontFamily: fonts.bodyBold }}>{t('Paylaştırma')}</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{METHODS().map(([k, l]) => <Pill key={k} label={l} on={b.method === k} onPress={() => setB({ ...b, method: k })} />)}</View>
-      <Row wrap gap={8}>
-        <Button title={t('Kaydet')} disabled={!total || busy} loading={busy} onPress={async () => {
+      <Muted>{t('Gider kalemlerini ekle, yıllık tutarlarını yaz ve paylaştırma anahtarını seç. Kaydedince taslak olur; oylamaya sunulunca sakinler görür.')}</Muted>
+      {free.length ? (
+        <View style={{ gap: 6 }}>
+          <Label>{t('Kalem eklemek için dokun')}</Label>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8, paddingRight: 16 }}>
+            {free.map((k: string) => (
+              <PressScale key={k} onPress={() => setB({ ...b, items: [...b.items, { cat: k, amount: '' }] })} accessibilityRole="button" accessibilityLabel={t('{k} kalemini ekle', { k })} scaleTo={0.96}
+                style={{ paddingHorizontal: 14, minHeight: 40, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: c.surface, borderWidth: 1, borderColor: c.line }}>
+                <Text v="small" style={{ fontFamily: fonts.bodyBold }}>+ {k}</Text>
+              </PressScale>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
+      {b.items.length ? (
+        <View>
+          {b.items.map((it: any, i: number) => (
+            <View key={it.cat + i} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderColor: c.line }}>
+              <Text v="small" style={{ flex: 1, minWidth: 0, fontFamily: fonts.bodyBold }} numberOfLines={2}>{it.cat}</Text>
+              <TextInput value={numShow(it.amount)} onChangeText={(x) => setItem(i, { amount: numRaw(x, 2) })} keyboardType="decimal-pad" inputMode="decimal" placeholder="0" placeholderTextColor={c.muted}
+                accessibilityLabel={t('{k} yıllık tutar (₺)', { k: it.cat })}
+                style={[{ width: 132, minHeight: 44, borderRadius: radius.md, paddingHorizontal: 12, textAlign: 'right', color: c.ink, backgroundColor: c.surface, borderWidth: 1.5, borderColor: c.line, fontFamily: fonts.body, fontSize: 16 }, { outlineStyle: 'none' } as any]} />
+              <PressScale onPress={() => setB({ ...b, items: b.items.filter((_: any, j: number) => j !== i) })} accessibilityRole="button" accessibilityLabel={t('{k} kalemini kaldır', { k: it.cat })} scaleTo={0.9}
+                style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }}>
+                <Text v="body" color={c.muted} style={{ fontFamily: fonts.bodyXBold }}>✕</Text>
+              </PressScale>
+            </View>
+          ))}
+        </View>
+      ) : <Muted>{t('Henüz kalem yok. Yukarıdan bir gider kalemi seç.')}</Muted>}
+      <View style={{ borderRadius: radius.md, backgroundColor: c.tile, padding: 14, gap: 2 }}>
+        <Row between wrap><Text v="small" style={{ fontFamily: fonts.bodyXBold }}>{t('Yıllık toplam')}</Text><Text v="h3">{tl(total)}</Text></Row>
+        <Muted>{t('Aylık karşılığı yaklaşık {v}', { v: tl(total / 12) })}</Muted>
+      </View>
+      <View style={{ gap: 8 }}>
+        <Label>{t('Paylaştırma')}</Label>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{METHODS().map(([k, l]) => <Pill key={k} label={l} on={b.method === k} onPress={() => setB({ ...b, method: k })} />)}</View>
+      </View>
+      <Row gap={8}>
+        <Button kind="ghost" title={t('Vazgeç')} onPress={() => done(false)} style={{ flex: 1 }} />
+        <Button title={t('Kaydet')} disabled={!total || busy} loading={busy} style={{ flex: 1 }} onPress={async () => {
           setErr(null); setBusy(true);
           try { await saveBudget(oid, { ...b, year }); done(true); } catch (e) { setErr(humanError(e)); } finally { setBusy(false); }
         }} />
-        <Button kind="quiet" title={t('Vazgeç')} onPress={() => done(false)} />
       </Row>
       <Err e={err} />
     </Card>

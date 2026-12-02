@@ -186,7 +186,6 @@ export function LegalDetailSheet({ id, close }: { id: string; close: () => void 
           try { await cancelLegal(r.id); } catch (e) { host.notify({ title: t('İptal edilemedi'), body: humanError(e), icon: 'scale' }); }
         }} />
       ) : null}
-      <Button kind="ghost" block title={t('Kapat')} onPress={close} />
     </Stack>
   );
 }

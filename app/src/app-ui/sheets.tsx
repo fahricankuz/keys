@@ -528,7 +528,7 @@ function ReqSheet({ pid, id, close }: { pid?: string; id: string; close: () => v
   const p = propOf(pid);
   const r = reqOf(p, id);
   const go = useGo();
-  if (!r) return <Stack><Title>{t('Talep bulunamadı')}</Title><Button kind="ghost" block title={t('Kapat')} onPress={close} /></Stack>;
+  if (!r) return <Stack><Title>{t('Talep bulunamadı')}</Title></Stack>;
   const landlord = ui.role === 'landlord';
   const ctrl: ReactNode[] = [];
   if (landlord && !can(p.id, 'request')) {
@@ -611,14 +611,13 @@ function TransferSheet({ pid, k, close }: { pid?: string; k: string; close: () =
   useStore();
   const { open } = useSheet();
   const p = propOf(pid);
-  if (!p?.bankIban) return <Stack><Title>{t('Havale / EFT bilgileri')}</Title><Muted>{t('Mülk sahibin henüz IBAN eklemedi.')}</Muted><Button block title={t('Kapat')} onPress={close} /></Stack>;
+  if (!p?.bankIban) return <Stack><Title>{t('Havale / EFT bilgileri')}</Title><Muted>{t('Mülk sahibin henüz IBAN eklemedi.')}</Muted></Stack>;
   return (
     <Stack>
       <Title>{t('Havale / EFT bilgileri')}</Title>
       <Muted>{t('{m} kirası için aşağıdaki bilgileri banka uygulamana kopyala.', { m: monthYear(k) })}</Muted>
       <TransferInfo iban={p.bankIban} holder={p.bankHolder || p.landlord?.name || ''} amount={remaining(p, k)} code={p.payCode} />
       <Button block title={t('Ödedim, dekont yükle')} onPress={() => { close(); open('odeme', { pid: p.id, key: k }); }} />
-      <Button kind="quiet" block title={t('Kapat')} onPress={close} />
     </Stack>
   );
 }
@@ -940,7 +939,7 @@ function EndTenantSheet({ pid, id, close }: { pid?: string; id?: string; close: 
   const p = propOf(pid);
   const { open } = useSheet();
   const tn = (p.tenants || []).find((x: any) => x.id === id);
-  if (!tn) return <Stack><Muted>{t('Kiracı bulunamadı.')}</Muted><Button kind="quiet" title={t('Kapat')} onPress={close} /></Stack>;
+  if (!tn) return <Stack><Muted>{t('Kiracı bulunamadı.')}</Muted></Stack>;
   const active = (p.tenants || []).filter((x: any) => !x.pending);
   const only = tn.pending || active.length > 1;
   return (

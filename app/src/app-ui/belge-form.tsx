@@ -1,9 +1,11 @@
-/* Doldurulan belge formu (kira artış bildirimi, genel kurul çağrı mektubu, karar defteri sayfası). Yalnız web'de görünür.
+/* Doldurulan belge formu (kira artış bildirimi, genel kurul çağrı mektubu, karar defteri sayfası). Web ve telefonda görünür; belge PDF olur.
    Alanlar domain/belge-form.js'te tanımlıdır; belge, kullanıcı sorumluluk onayını işaretlemeden açılmaz. */
 import { Fragment, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 import { t } from '../domain/i18n';
-import { FORM_KINDS, formDef, missingFields, suggestNewRent, rateFromRent, consentText, openFormDoc } from '../domain/belge-form';
+import { FORM_KINDS, formDef, missingFields, suggestNewRent, rateFromRent, consentText } from '../domain/belge-form';
+import { outputPdf } from '../domain/pdf-out';
+import { buildFormDocPdf } from '../domain/belge-form-pdf';
 import { tl } from '../domain/util';
 import { Button, Field, Text } from '../ui/kit';
 import { fonts } from '../ui/theme';
@@ -15,9 +17,9 @@ export function FormDocCard({ kind, initial = {}, hint, limit }: { kind: string;
   const { v, setV } = useVals({ ...initial });
   const [open, setOpen] = useState(false);
   const [ok, setOk] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const def = FORM_KINDS.includes(kind) ? formDef(kind) : null;
-  if (Platform.OS !== 'web' || !def) return null;
+  if (!def) return null;
   // Form açılırken en güncel başlangıç değerleri alınır (ör. kullanıcı TÜFE oranını düğmeden sonra girmiş olabilir).
   if (!open) return <Button kind="ghost" title={def.button} onPress={() => { setV({ ...initial }); setOpen(true); }} style={{ alignSelf: 'flex-start' }} />;
 
@@ -51,9 +53,10 @@ export function FormDocCard({ kind, initial = {}, hint, limit }: { kind: string;
     if (f.type === 'number') return <Field {...common} value={String(v[f.k] ?? '')} keyboardType="numeric" onChangeText={(x) => setK(f.k, x.replace(/[^0-9]/g, ''))} />;
     return <Field {...common} value={String(v[f.k] ?? '')} maxLength={160} onChangeText={(x) => setK(f.k, x)} />;
   };
-  const go = () => {
-    setErr(null);
-    if (!openFormDoc(kind, v)) setErr(t('Belge penceresi açılamadı. Tarayıcının açılır pencere engelini kapatıp yeniden dene.'));
+  // PDF: masaüstünde yeni sekmede açılır, telefonda dosya olarak kaydedilir / paylaşılır; hazırlanamazsa açık hata gösterilir (pdf-out.js).
+  const go = async () => {
+    setBusy(true);
+    try { await outputPdf(kind + '-' + new Date().toISOString().slice(0, 10) + '.pdf', def.title, () => buildFormDocPdf(kind, v, new Date())); } finally { setBusy(false); }
   };
   return (
     <Card gap={10}>
@@ -62,9 +65,8 @@ export function FormDocCard({ kind, initial = {}, hint, limit }: { kind: string;
       <Stack>{def.fields.map((f: any) => <Fragment key={f.k}>{field(f)}{f.k === 'newRent' ? limitNote : null}</Fragment>)}</Stack>
       <Note warn>{t('Belgeyi bilgilerini sen girersin; belgenin içeriğinden ve yasal şartlara uygunluğundan sen sorumlusun. anahtar hukuki danışmanlık vermez.')}</Note>
       <Toggle label={consentText()} on={ok} onChange={setOk} />
-      {err ? <Muted>{err}</Muted> : null}
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-        <Button title={t('Belgeyi aç')} disabled={!ok || miss.length > 0} onPress={go} />
+        <Button title={t('PDF hazırla')} disabled={!ok || miss.length > 0} loading={busy} onPress={go} />
         <Button kind="quiet" title={t('Kapat')} onPress={() => setOpen(false)} />
       </View>
       {miss.length ? <Muted>{t('Yıldızlı alanları doldur.')}</Muted> : null}

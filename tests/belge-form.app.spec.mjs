@@ -39,7 +39,7 @@ test('kira artış bildirimi: form mülkten dolar, onay olmadan açılmaz, onayl
   await expect(page.getByLabel('Mülk sahibi (ad soyad ya da unvan) *')).toHaveValue('Ayşe Mülk');
   await expect(page.getByLabel('Kiracı (ad soyad ya da unvan) *')).toHaveValue('Mehmet Kiracı');
   await expect(page.getByLabel('Artış oranı (%) *')).toHaveValue('40');
-  const open = page.getByRole('button', { name: 'Belgeyi aç' });
+  const open = page.getByRole('button', { name: 'PDF hazırla' });
   // Yasal üst sınır (TÜFE %40 → en çok ₺42.000): altı serbest, oran ve yeni kira birbirini hesaplar, üstü uyarı verir.
   const rate = page.getByLabel('Artış oranı (%) *'), newRent = page.getByLabel('Yeni kira (₺) *');
   await expect(page.getByText('Yasal üst sınır: TÜFE %40, en çok ₺42.000.')).toBeVisible();
@@ -65,10 +65,8 @@ test('kira artış bildirimi: form mülkten dolar, onay olmadan açılmaz, onayl
   await expect(open).toBeEnabled();
   await expect(page.getByLabel('Yeni kira (₺) *')).toHaveValue(/42\.000/);    // oran 40 → öneri 42.000 (kullanıcı değiştirebilir)
   await page.screenshot({ path: process.env.BELGE_SHOT_DIR ? process.env.BELGE_SHOT_DIR + '/form-2-hazir.png' : undefined, fullPage: true });
+  // Masaüstünde belge yeni sekmede PDF olarak açılır (içeriği tests/belge-form-pdf.spec.mjs doğrular); başsız tarayıcıda PDF görüntüleyici yoktur: indirme ya da blob adresi yeter.
   const [popup] = await Promise.all([context.waitForEvent('page'), open.click()]);
-  await popup.waitForLoadState('domcontentloaded');
-  const text = await popup.locator('body').innerText();
-  for (const s of ['Kira bedeli artış bildirimi', 'Ayşe Mülk', 'Mehmet Kiracı', 'Moda Dairesi', '₺42.000', '%40', '25 Aralık 2026', 'Elden imza karşılığı', 'hukuki danışmanlık vermez']) expect(text, s).toContain(s);
-  expect(await popup.locator('script').count()).toBe(0);               // belgede betik yok
-  if (process.env.BELGE_SHOT_DIR) await popup.screenshot({ path: process.env.BELGE_SHOT_DIR + '/belge-acik.png', fullPage: true });
+  await Promise.race([popup.waitForEvent('download'), expect.poll(() => popup.url(), { timeout: 15000 }).toMatch(/^blob:/)]);
+  await expect(page.getByText('PDF hazırlanamadı')).toHaveCount(0);
 });
