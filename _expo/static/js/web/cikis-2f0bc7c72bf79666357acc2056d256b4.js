@@ -1,0 +1,3 @@
+var _sentryDebugIds,_sentryDebugIdIdentifier;void 0===_sentryDebugIds&&(_sentryDebugIds={});try{var stack=(new Error).stack;stack&&(_sentryDebugIds[stack]="7adcf928-364b-47c3-977c-c828f6e1d019",_sentryDebugIdIdentifier="sentry-dbid-7adcf928-364b-47c3-977c-c828f6e1d019")}catch(e){}
+__d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{value:!0}),Object.defineProperty(e,"default",{enumerable:!0,get:function(){return o}});var t=r(d[0]),n=r(d[1]),u=r(d[2]),c=r(d[3]);function o(){return'tenant'===n.ui.role?(0,c.jsx)(u.TenantScreen,{tab:"docs",sub:"cikis"}):(0,c.jsx)(t.Redirect,{href:"/uygulama"})}},1481,[102,817,1354,106]);
+//# debugId=7adcf928-364b-47c3-977c-c828f6e1d019

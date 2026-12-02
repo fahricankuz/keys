@@ -1,0 +1,3 @@
+var _sentryDebugIds,_sentryDebugIdIdentifier;void 0===_sentryDebugIds&&(_sentryDebugIds={});try{var stack=(new Error).stack;stack&&(_sentryDebugIds[stack]="ca081e5b-2293-4b5c-9b3d-1130cde991e1",_sentryDebugIdIdentifier="sentry-dbid-ca081e5b-2293-4b5c-9b3d-1130cde991e1")}catch(e){}
+__d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{value:!0}),Object.defineProperty(e,"default",{enumerable:!0,get:function(){return o}}),e.generateStaticParams=function(){return n.SECTION_KEYS.filter(t=>'ozet'!==t).map(t=>({bolum:t}))};var t=r(d[0]),n=r(d[1]),u=r(d[2]);function o(){const{bolum:o}=(0,t.useLocalSearchParams)();return(0,u.jsx)(n.SiteAdminScreen,{section:String(o||'ozet')})}},1493,[102,1367,106]);
+//# debugId=ca081e5b-2293-4b5c-9b3d-1130cde991e1

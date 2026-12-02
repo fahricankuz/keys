@@ -1,0 +1,3 @@
+var _sentryDebugIds,_sentryDebugIdIdentifier;void 0===_sentryDebugIds&&(_sentryDebugIds={});try{var stack=(new Error).stack;stack&&(_sentryDebugIds[stack]="6767c822-239f-44c3-ae62-6d599e801beb",_sentryDebugIdIdentifier="sentry-dbid-6767c822-239f-44c3-ae62-6d599e801beb")}catch(e){}
+__d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{value:!0}),Object.defineProperty(e,"default",{enumerable:!0,get:function(){return u}});var t=r(d[0]),n=r(d[1]);function u(){return(0,n.jsx)(t.SiteAdminScreen,{section:"ozet"})}},1494,[1367,106]);
+//# debugId=6767c822-239f-44c3-ae62-6d599e801beb

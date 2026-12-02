@@ -1,0 +1,3 @@
+var _sentryDebugIds,_sentryDebugIdIdentifier;void 0===_sentryDebugIds&&(_sentryDebugIds={});try{var stack=(new Error).stack;stack&&(_sentryDebugIds[stack]="5ce1c3fe-0339-4441-9ad3-ce9e6ad1a3c9",_sentryDebugIdIdentifier="sentry-dbid-5ce1c3fe-0339-4441-9ad3-ce9e6ad1a3c9")}catch(e){}
+__d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{value:!0}),Object.defineProperty(e,"default",{enumerable:!0,get:function(){return l}});var t=r(d[0]),u=r(d[1]),n=r(d[2]),c=r(d[3]);function l(){return'landlord'!==u.ui.role||u.ui.team?(0,c.jsx)(t.Redirect,{href:"/uygulama"}):(0,c.jsx)(n.TeamScreen,{})}},1484,[102,817,1465,106]);
+//# debugId=5ce1c3fe-0339-4441-9ad3-ce9e6ad1a3c9

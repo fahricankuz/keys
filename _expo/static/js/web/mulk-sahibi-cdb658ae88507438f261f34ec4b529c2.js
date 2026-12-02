@@ -1,0 +1,3 @@
+var _sentryDebugIds,_sentryDebugIdIdentifier;void 0===_sentryDebugIds&&(_sentryDebugIds={});try{var stack=(new Error).stack;stack&&(_sentryDebugIds[stack]="4495569e-93ce-4fb4-ae52-255f02c973cf",_sentryDebugIdIdentifier="sentry-dbid-4495569e-93ce-4fb4-ae52-255f02c973cf")}catch(e){}
+__d(function(g,r,i,a,m,_e,d){"use strict";Object.defineProperty(_e,'__esModule',{value:!0}),Object.defineProperty(_e,"default",{enumerable:!0,get:function(){return l}});var e,t=r(d[0]),u=(e=t)&&e.__esModule?e:{default:e},n=r(d[1]);function l(){return(0,n.jsx)(u.default,{role:"landlord"})}},1454,[1449,106]);
+//# debugId=4495569e-93ce-4fb4-ae52-255f02c973cf
