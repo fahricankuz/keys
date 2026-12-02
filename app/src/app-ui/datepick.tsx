@@ -1,12 +1,14 @@
-/* Takvimden tarih seçimi (yerel modül yok; OTA ile gider). Telefonda alana dokununca ay takvimi açılır: önceki / sonraki ay,
-   yıl değiştirme, "Bugün" ve (isteğe bağlı alanda) "Temizle". Webde tarayıcının kendi tarih seçicisi kullanılır.
-   Değer her zaman "YYYY-AA-GG" ya da boş. Önceki sürümde telefonda maskeli metin alanı vardı; 8 rakam tamamlanmadan değer boş
-   sayıldığı için alan her tuşta siliniyor ve tarih yazılamıyordu. */
-import { useState } from 'react';
-import { Modal, Platform, Pressable, View } from 'react-native';
+/* Takvimden tarih seçimi (yerel modül yok; OTA ile gider). Web (masaüstü ve telefon tarayıcısı) ve uygulama AYNI takvimi kullanır:
+   alana dokununca ay takvimi açılır; önceki / sonraki ay ve yıl, "Bugün" ve (isteğe bağlı alanda) "Temizle". Eskiden webde tarayıcının
+   kendi tarih seçicisi (<input type=date>) vardı: her tarayıcıda farklı görünüyor, uygulamadakiyle uyuşmuyordu.
+   Klavye: Tab ile günlere gidilir, Enter/Boşluk seçer, Esc kapatır (Modal'ın geri düğmesi). Değer her zaman "YYYY-AA-GG" ya da boş. */
+import { useEffect, useState } from 'react';
+import { Modal, Pressable, View } from 'react-native';
 import { t, locale } from '../domain/i18n';
 import { Button, PressScale, Text } from '../ui/kit';
 import { fonts, radius, useColors } from '../ui/theme';
+import { Icon } from './blocks';
+import { holdNestedModal } from './modal-guard';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const isoOf = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`;
@@ -79,17 +81,16 @@ export function DateInput({ label, value, onChange, min, max, optional, hint }: 
   const c = useColors();
   const [open, setOpen] = useState(false);
   const v = valid(value) ? String(value) : '';
-  if (Platform.OS === 'web') {
-    const El: any = 'input';
-    return (
-      <View style={{ gap: 8 }}>
-        <Text v="small" style={{ fontFamily: fonts.bodyBold }}>{label}</Text>
-        <El type="date" value={v} min={min} max={max} aria-label={label} onChange={(e: any) => onChange(e.target.value || '')}
-          style={{ minHeight: 50, borderRadius: radius.md, padding: '0 16px', color: c.ink, backgroundColor: c.surface, border: `1.5px solid ${c.line}`, fontFamily: fonts.body, fontSize: 16, boxSizing: 'border-box' }} />
-        {hint ? <Text v="small" muted>{hint}</Text> : null}
-      </View>
-    );
-  }
+  // Takvim açıkken Esc yalnız takvimi kapatır (altındaki alt sayfa açık kalır).
+  // react-native-web iç pencerenin Esc'ini dinlemiyor (alttaki sayfa dinliyor); bu yüzden Esc'i takvim kendisi dinler. Dinleyici, alt sayfanınkinden
+  // sonra eklenir; sayı alt sayfa dinleyicisi çalışırken hâlâ sıfırdan büyüktür (modal-guard.ts), böylece yalnız takvim kapanır.
+  useEffect(() => {
+    if (!open) return undefined;
+    const release = holdNestedModal();
+    const onKey = (e: any) => { if (e.key === 'Escape') setOpen(false); };
+    if (typeof document !== 'undefined') document.addEventListener('keyup', onKey);
+    return () => { if (typeof document !== 'undefined') document.removeEventListener('keyup', onKey); release(); };
+  }, [open]);
   const pick = (iso: string) => { onChange(iso); setOpen(false); };
   return (
     <View style={{ gap: 8 }}>
@@ -98,7 +99,7 @@ export function DateInput({ label, value, onChange, min, max, optional, hint }: 
         style={{ minHeight: 50, borderRadius: radius.md, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
           backgroundColor: c.surface, borderWidth: 1.5, borderColor: c.line }}>
         <Text v="body" color={v ? c.ink : c.muted}>{v ? showDate(v) : t('Tarih seç')}</Text>
-        <Text v="body" color={c.muted}>📅</Text>
+        <Icon name="calendar" size={20} color={c.muted} />
       </PressScale>
       {hint ? <Text v="small" muted>{hint}</Text> : null}
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)} statusBarTranslucent>

@@ -1,5 +1,6 @@
 /* Bildirim şeridi, onay penceresi ve alt sayfa (sheet) kabuğu.
    host.* kancalarını bağlar; alan mantığı ekranı bilmeden bunları çağırır. */
+import { nestedModalOpen } from './modal-guard';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated as RNAnimated, Easing, Keyboard, Linking, Modal, Platform, Pressable, ScrollView, Share, View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -150,7 +151,7 @@ export function OverlayProvider({ children, renderSheet }: { children: ReactNode
     <Ctx.Provider value={value}>
       {children}
 
-      <Modal visible={!!shown} transparent animationType="none" onRequestClose={close} statusBarTranslucent>
+      <Modal visible={!!shown} transparent animationType="none" onRequestClose={() => { if (!nestedModalOpen()) close(); }} statusBarTranslucent>
         {/* Alt sayfa aşağıdan yavaşça yükselir, kapanırken aşağı iner (iPhone'da Modal içinde Reanimated giriş animasyonu oynamıyor, sayfa bir anda beliriyordu).
             iPhone: klavye açılınca sayfa klavyenin üstüne çıkar; yükseklik klavye olaylarından okunur (autoFocus, KeyboardAvoidingView'dan önce davranıp sayfayı klavyenin altında bırakıyordu). */}
         <View style={{ flex: 1, paddingBottom: kb }}>

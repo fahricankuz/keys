@@ -55,6 +55,7 @@ export async function loadMyMeetings(){
 }
 
 export async function saveMeeting(oid, m){
+  if (m.second_at && new Date(m.second_at) <= new Date(m.held_at)) throw new Error(t('İkinci toplantı, ilk toplantıdan sonra olmalı.'));
   const row = {
     org_id: oid, title: String(m.title || '').trim() || t('Olağan genel kurul'), kind: m.kind === 'olaganustu' ? 'olaganustu' : 'olagan',
     held_at: new Date(m.held_at).toISOString(), second_at: m.second_at ? new Date(m.second_at).toISOString() : null,
@@ -157,12 +158,9 @@ ${(budget.items || []).map((i) => `<tr><td>${esc(i.cat)}</td><td class="n">${esc
 </body></html>`;
 }
 
-/**
- * Paketi açar. Web: yeni pencerede açılır ve yazdırma penceresi ("PDF olarak kaydet") kendiliğinden çağrılır; belgede betik yoktur
- * (içerik güvenliği kuralı satır içi betiği engeller, o yüzden yazdırmayı belgeyi açan sayfa tetikler).
- * Telefon: pencere ve blob adresi yoktur; belge dosya olarak paylaşım penceresine verilir (Dosyalara kaydet, e-posta…).
- */
-export function openMeetingPack(args){
+/** Eski HTML paketi: yeni pencerede (w verilmişse onda) açar ve yazdırma penceresini ("PDF olarak kaydet") kendiliğinden çağırır.
+    Belgede betik yoktur (içerik güvenliği kuralı satır içi betiği engeller; yazdırmayı belgeyi açan sayfa tetikler). PDF üretilemezse yedek. */
+function openMeetingPackHtml(args, w){
   const html = meetingPackHtml(args);
   const web = typeof document !== 'undefined' && typeof window !== 'undefined' && typeof window.open === 'function';
   if (!web){
@@ -170,7 +168,7 @@ export function openMeetingPack(args){
     const name = 'toplanti-paketi-' + String(args.m && args.m.id || 'belge').slice(0, 8) + '.html';
     return Promise.resolve(host.saveFile(name, bytes, 'text/html')).then(() => true).catch(() => false);
   }
-  const w = window.open('', '_blank');
+  w = w || window.open('', '_blank');
   if (!w) return false;
   w.document.open(); w.document.write(html); w.document.close();
   const t0 = Date.now();
@@ -182,4 +180,35 @@ export function openMeetingPack(args){
   };
   setTimeout(ready, 300);
   return true;
+}
+
+/**
+ * Paketi PDF olarak açar (tasarım: meeting-pdf.js).
+ * Masaüstü (geniş ekran): yeni sekmede PDF olarak açılır; sekme tıklama anında açılır (açılır pencere engeli aşılır), PDF hazır olunca yüklenir.
+ * Telefon ve dar ekran: PDF dosyası olarak kaydedilir / paylaşım penceresine verilir (telefonda pencere ve blob adresi yoktur).
+ * PDF üretilemezse (ör. yazı tipi alınamadı) eski HTML belgeye dönülür.
+ */
+export async function openMeetingPack(args){
+  const web = typeof document !== 'undefined' && typeof window !== 'undefined' && typeof window.open === 'function';
+  const wide = web && (window.innerWidth || 0) >= 900;
+  let w = null;
+  if (wide){
+    w = window.open('', '_blank');
+    try { if (w) w.document.title = t('Toplantı paketi'); if (w) w.document.body.textContent = t('Hazırlanıyor…'); } catch { /* yoksay */ }
+  }
+  try {
+    const { buildMeetingPackPdf } = await import('./meeting-pdf.js');
+    const bytes = await buildMeetingPackPdf(args);
+    if (w){
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      w.location.href = url;
+      setTimeout(() => URL.revokeObjectURL(url), 120000);
+      return true;
+    }
+    const name = 'toplanti-paketi-' + String(args.m && args.m.id || 'belge').slice(0, 8) + '.pdf';
+    await host.saveFile(name, bytes, 'application/pdf');
+    return true;
+  } catch (e) {
+    return openMeetingPackHtml(args, w);
+  }
 }

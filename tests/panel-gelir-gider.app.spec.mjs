@@ -2,6 +2,7 @@
 // dövizli gider o günün kuruyla TL; Gelir'de net (gelir − gider); her işlem İşlem kaydı'nda.
 import { test, expect } from '@playwright/test';
 import { serveDist, seed, PW, ensureDist , pickRole } from './app-helpers.mjs';
+import { pickDate } from './tarih-yardimci.mjs';
 import { watchErrors } from './helpers.mjs';
 
 const DIST = new URL('../app/dist-fake', import.meta.url).pathname;
@@ -57,7 +58,7 @@ test('gider: dolar gider o günün kuruyla TL, düzenle ve sil; Gelir’de net; 
   await page.getByLabel('Tutar').fill('25');
   await page.getByRole('button', { name: '$', exact: true }).click();
   await page.getByRole('button', { name: 'KDV hariç' }).click();
-  await page.getByLabel('Başlangıç', { exact: true }).fill(month + '-01');
+  await pickDate(page, 'Başlangıç', month + '-01');
   await page.getByRole('button', { name: 'Gideri ekle' }).click();
   await expect(page.getByText('Gider kaydedildi.')).toBeVisible();
   await expect(page.getByText('₺1.260').first()).toBeVisible();                    // 25 × 42 × 1,20

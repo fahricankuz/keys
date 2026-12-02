@@ -75,5 +75,7 @@ export const EN_BELGE = {
   'Oran ve yeni kira yukarıdaki hesaptan öneri olarak geldi; kontrol et, gerekirse değiştir.': 'The rate and new rent came from the calculation above as a suggestion; check them and change if needed.',
   'Girdiğin artış yasal üst sınırı aşıyor (TÜFE %{rate}, en çok {rent}). Belgeyi hazırlayabilirsin ama bu tutardan sen sorumlusun.': 'The increase you entered exceeds the legal ceiling (CPI {rate}%, at most {rent}). You can still prepare the document, but you are responsible for this amount.',
   'Yasal üst sınır: TÜFE %{rate}, en çok {rent}. Daha düşük bir oran ya da yeni kira girebilirsin.': 'Legal ceiling: CPI {rate}%, at most {rent}. You can enter a lower rate or a lower new rent.',
-  'Galeriden seç': 'Choose from gallery'
+  'Galeriden seç': 'Choose from gallery',
+  'Genel kurul paketi': 'General assembly pack',
+  'İkinci toplantı, ilk toplantıdan sonra olmalı.': 'The second meeting must be after the first meeting.'
 };
