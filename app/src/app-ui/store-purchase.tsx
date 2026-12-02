@@ -11,7 +11,7 @@ import { access, ownedCount, planLabel, trialDaysLeft, unitsText } from '../doma
 import { storeProduct, buyStore, restoreStore, manageStore, storeAvailable, storeReady } from '../domain/iap';
 import { STORE_MAX_UNITS, parseStoreProductId, changeKind } from '../domain/store-ids';
 import { fmtFull } from '../domain/util';
-import { Button, Text } from '../ui/kit';
+import { Button, PressScale, Text } from '../ui/kit';
 import { fonts, useColors } from '../ui/theme';
 import { Card, Muted, Note, Row, Stack, Stepper } from './blocks';
 import { Title } from './forms';
@@ -203,27 +203,31 @@ export function StorePurchaseSheet({ plan: plan0 = 'tek', yearly: y0 = false, un
           save={saveTxt ? t('Yılda {save} tasarruf et', { save: saveTxt }) : null} />
       </View>
       {showUp ? (
-        <View style={{ backgroundColor: c.hero, borderRadius: 18, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <View style={{ flex: 1, gap: 4 }}>
-            <Text v="small" color={c.lemon} style={{ fontFamily: fonts.bodyBold, fontSize: 12 }}>
+        /* Öneri kartı: üstte etiket ve sağ üstte kapatma (44 px dokunma alanı), altında içerik, en altta tam genişlikte "Seç" düğmesi. */
+        <View style={{ backgroundColor: c.hero, borderRadius: 18, paddingHorizontal: 16, paddingBottom: 16, paddingTop: 6, gap: 4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text v="small" color={c.lemon} style={{ flex: 1, fontFamily: fonts.bodyBold, fontSize: 12 }}>
               {upTxt ? t('Profesyonel’e geç · mülk başı +{price} / ay', { price: upTxt }) : t('Profesyonel’e geç')}</Text>
-            <Text v="body" color={c.heroInk} style={{ fontFamily: fonts.bodyXBold }}>{t('Aylık ve yıllık konsolide raporlar')}</Text>
-            <Text v="small" color={c.heroMuted}>{t('Tüm mülklerin tek raporda')}</Text>
-            <Row wrap gap={6} style={{ marginTop: 4 }}>
-              {[t('Net getiri'), t('Vergi tahmini'), t('Ekip üyeleri')].map((x) => (
-                <View key={x} style={{ borderWidth: 1, borderColor: c.heroMuted, borderRadius: 99, paddingHorizontal: 8, paddingVertical: 2 }}>
-                  <Text v="small" color={c.heroInk} style={{ fontSize: 11.5 }}>{x}</Text>
-                </View>
-              ))}
-            </Row>
+            <PressScale onPress={() => setHideUp(true)} accessibilityRole="button" accessibilityLabel={t('Öneriyi kapat')} scaleTo={0.9}
+              style={{ width: 44, height: 44, marginRight: -10, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(250,245,240,0.12)', alignItems: 'center', justifyContent: 'center' }}>
+                <Text v="small" color={c.heroInk} style={{ fontFamily: fonts.bodyXBold, fontSize: 13, lineHeight: 15 }}>✕</Text>
+              </View>
+            </PressScale>
           </View>
-          <View style={{ alignItems: 'center', gap: 8 }}>
-            <Pressable onPress={() => setPlan('bes')} accessibilityRole="button" accessibilityLabel={t('Profesyonel’i seç')}
-              style={{ backgroundColor: c.lemon, borderRadius: 99, paddingHorizontal: 16, paddingVertical: 8 }}>
-              <Text v="small" color={INK} style={{ fontFamily: fonts.bodyXBold }}>{t('Seç')}</Text>
-            </Pressable>
-            <Text v="small" color={c.heroMuted} onPress={() => setHideUp(true)} accessibilityRole="button" accessibilityLabel={t('Öneriyi kapat')}>✕</Text>
-          </View>
+          <Text v="body" color={c.heroInk} style={{ fontFamily: fonts.bodyXBold }}>{t('Aylık ve yıllık konsolide raporlar')}</Text>
+          <Text v="small" color={c.heroMuted}>{t('Tüm mülklerin tek raporda')}</Text>
+          <Row wrap gap={6} style={{ marginTop: 6, marginBottom: 8 }}>
+            {[t('Net getiri'), t('Vergi tahmini'), t('Ekip üyeleri')].map((x) => (
+              <View key={x} style={{ borderWidth: 1, borderColor: c.heroMuted, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3 }}>
+                <Text v="small" color={c.heroInk} style={{ fontSize: 11.5 }}>{x}</Text>
+              </View>
+            ))}
+          </Row>
+          <Pressable onPress={() => setPlan('bes')} accessibilityRole="button" accessibilityLabel={t('Profesyonel’i seç')}
+            style={{ backgroundColor: c.lemon, borderRadius: 99, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
+            <Text v="small" color={INK} style={{ fontFamily: fonts.bodyXBold }}>{t('Profesyonel’i seç')}</Text>
+          </Pressable>
         </View>
       ) : null}
       {timing ? <Note>{timing}</Note> : null}

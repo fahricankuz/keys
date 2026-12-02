@@ -174,15 +174,14 @@ export function OverlayProvider({ children, renderSheet }: { children: ReactNode
               style={{ width: '100%', maxWidth: 560, maxHeight: '92%', backgroundColor: c.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderBottomLeftRadius: wide ? 28 : 0, borderBottomRightRadius: wide ? 28 : 0, overflow: 'hidden',
                 opacity: wide ? slide : 1, transform: [{ translateY: slide.interpolate({ inputRange: [0, 1], outputRange: [wide ? 40 : height, 0] }) }] }}>
               {/* Kapat: sol üstte (kullanıcı tercihi); aşağıda bağımsız bir düğme aramak gerekmez. */}
-              <View style={{ height: 48, alignItems: 'center', paddingTop: 10 }}>
+              <View style={{ height: 58, alignItems: 'center', paddingTop: 10 }}>
                 <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: c.line }} />
-                {/* Konum dış kapta verilir: PressScale konum stillerini iç katmana atar ve düğme ortada kalırdı. */}
-                <View style={{ position: 'absolute', top: 4, left: 12, width: 44, height: 44 }}>
-                  <PressScale onPress={close} accessibilityRole="button" accessibilityLabel={t('Kapat')} scaleTo={0.9}
-                    style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-                    <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
-                      <Text v="small" color={c.ink} style={{ fontFamily: fonts.bodyXBold, fontSize: 14, lineHeight: 16 }}>✕</Text>
-                    </View>
+                {/* Konum dış kapta verilir: PressScale konum stillerini iç katmana atar ve düğme ortada kalırdı. Düğme: ✕ ve "Kapat" yazısı (en az 44 px yüksek). */}
+                <View style={{ position: 'absolute', top: 10, left: 14, height: 44, justifyContent: 'center' }}>
+                  <PressScale onPress={close} accessibilityRole="button" accessibilityLabel={t('Kapat')} scaleTo={0.94}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingLeft: 12, paddingRight: 16, borderRadius: 20, backgroundColor: c.surface2 }}>
+                    <Text v="small" color={c.ink} style={{ fontFamily: fonts.bodyXBold, fontSize: 14, lineHeight: 16 }}>✕</Text>
+                    <Text v="small" color={c.ink} style={{ fontFamily: fonts.bodyBold }}>{t('Kapat')}</Text>
                   </PressScale>
                 </View>
               </View>
