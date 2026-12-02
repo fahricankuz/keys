@@ -127,7 +127,7 @@ test('telefon: talep videosu tarayıcıda açılmaz (sunucu adresi görünmesin)
 
 test('alt sayfa: Kapat sol üstte tek yerde; sayfaları yalnız kapatan alttaki bağımsız Kapat düğmeleri yok', () => {
   const o = readFileSync(new URL('../app/src/app-ui/overlays.tsx', import.meta.url), 'utf8');
-  expect(o).toMatch(/position: 'absolute', top: 4, left: 12, width: 44, height: 44 }}>\s*<PressScale onPress=\{close\}/);   // konum dış kapta (PressScale konumu iç katmana atar)
+  expect(o).toMatch(/position: 'absolute', top: 10, left: 14, height: 44, justifyContent: 'center' \}\}>\s*<PressScale onPress=\{close\}/);   // konum dış kapta (PressScale konumu iç katmana atar); ✕ ve "Kapat" yazısı
   expect(o).toContain("accessibilityLabel={t('Kapat')}");
   for (const f of ['store-purchase.tsx', 'sheets.tsx', 'legal.tsx']) {
     const s = readFileSync(new URL('../app/src/app-ui/' + f, import.meta.url), 'utf8');
