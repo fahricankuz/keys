@@ -4,6 +4,7 @@
 // Sunucu kuralları gerçek Postgres'te ayrıca sınanır (avm.sql.spec.mjs).
 import { test, expect } from '@playwright/test';
 import { serveDist, seed, PW, ensureDist, ID , pickRole } from './app-helpers.mjs';
+import { pickDate } from './tarih-yardimci.mjs';
 import { watchErrors } from './helpers.mjs';
 
 const DIST = new URL('../app/dist-fake', import.meta.url).pathname;
@@ -62,7 +63,7 @@ test('AVM: mağaza ve sözleşme, döviz kira tahakkuku, ciro bildirimi ve fark�
   await page.getByRole('button', { name: 'Sözleşmeyi düzenle' }).click();
   await page.getByLabel('Ciro kirası (%)').fill('8');
   await page.getByLabel('Ödeme günü').fill('5');
-  await page.getByLabel('Sözleşme başlangıcı', { exact: true }).fill(start);
+  await pickDate(page, 'Sözleşme başlangıcı', start);
   await page.getByRole('checkbox', { name: 'Sabit oran' }).click();
   await page.getByLabel('Yıllık artış oranı (%)').fill('25');
   await page.getByRole('checkbox', { name: 'KDV eklenir (%20)' }).click();

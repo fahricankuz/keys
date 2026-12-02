@@ -117,3 +117,46 @@ test('koyu kartın deseni kartın tamamını kaplar (kenar boşluğuna göre kü
   oldHero.calculateLayout(undefined, undefined, Direction.LTR);
   expect(box(oldSvg).w).toBe(350 - 2 * L.HERO_PAD);
 });
+
+/** Seçim şeridi (Seg): sekmeler pressLayers ile (dış Pressable + iç katman); sarılan satır, içeriğe göre daralan kapsayıcıda. grow: sekme satırı doldurur (eski). */
+function seg(labels, grow, inRow) {
+  const item = (s) => {
+    const flat = { paddingHorizontal: 16, minHeight: 40, borderWidth: 1, ...(grow ? { flexGrow: 1 } : null) };
+    const { outer, inner } = L.pressLayers(flat);
+    return node(outer, [node(inner, [text(s)])]);
+  };
+  const row = node({ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, labels.map(item));
+  const holder = node({ alignSelf: 'flex-start', maxWidth: '100%', minWidth: 0 }, [row]);
+  const outer = inRow ? node({ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10 }, [text('Gelir · gider · net'), holder]) : holder;
+  const below = node({ height: 50 });
+  const page = node({ width: 390, paddingHorizontal: 40, gap: 14 }, [outer, below]);
+  page.calculateLayout(undefined, undefined, Direction.LTR);
+  return { row: box(row), below: box(below), outer: box(outer) };
+}
+
+test('seçim şeridi telefonda sekme sayısı kadar şişmez: TL/USD/EUR, Bu ay/Yılbaşından bugüne tek satır, gider kalemleri doğal yükseklikte', () => {
+  const L3 = ['₺ TL', '$ USD', '€ EUR'], L2 = ['Bu ay', 'Yılbaşından bugüne'];
+  const KAL = ['Personel', 'Temizlik', 'Elektrik ve su (ortak alan)', 'Asansör', 'Jeneratör ve bakım', 'Bahçe', 'Sigorta', 'Onarım ve tadilat', 'Yönetim ve muhasebe', 'Diğer'];
+  const tl = seg(L3, false), ay = seg(L2, false, true), kalem = seg(KAL, false);
+  expect(tl.row.h).toBe(40);                                  // tek satır
+  expect(ay.row.h).toBe(40);                                  // iki sekme yan yana, kart genişliğini aşmaz
+  expect(ay.row.w).toBeLessThanOrEqual(310);
+  expect(kalem.row.h).toBeLessThan(300);                      // 10 kalem birkaç satır; her kalem kendi satırında değil
+  // Eski kalıp (sekmeler satırı doldurur) aynı ayarla bozuk: yükseklik şişer, altında boşluk kalır.
+  expect(seg(L3, true).row.h).toBeGreaterThan(100);
+  expect(seg(KAL, true).row.h).toBeGreaterThan(kalem.row.h + 100);
+});
+
+test('koruma: sarılan satırda büyüyen dokunulabilir öğe "flexGrow: 1" tek başına verilmez (flexBasis ya da flex: 1 ile)', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const dir = new URL('../app/src/app-ui/', import.meta.url).pathname;
+  const kotu = [];
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.tsx'))) {
+    readFileSync(dir + f, 'utf8').split('\n').forEach((line, i) => {
+      if (!/<(PressScale|Button)\b/.test(line) && !/PressScale|pressLayers/.test(line)) return;
+      if (/flexGrow: 1/.test(line) && !/flexBasis/.test(line) && !/\.\.\.\(grow \?/.test(line)) kotu.push(f + ':' + (i + 1));
+    });
+  }
+  // Telefonda içeriğe göre büyüyen sekme, sarılan satırda satır yüksekliğini şişirir (Seg düzeltmesi); bu kalıp yeniden eklenmesin.
+  expect(kotu).toEqual([]);
+});

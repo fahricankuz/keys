@@ -21,6 +21,8 @@ export const host = {
   /** Dışa aktarma: metin ve dosya */
   saveFile: () => {},
   openUrl: () => {},
+  /** Telefon: adresteki dosyayı cihaza indirip paylaşım / "Dosyalara kaydet" penceresini açar: (url, ad) → Promise<boolean> (false: yapılamadı, tarayıcıda açılır). */
+  saveUrl: () => Promise.resolve(false),
   /** Kutlama animasyonu (konfeti + tik): ({ title }) */
   celebrate: () => {},
   /** Hafif haptik titreşim (ödeme onayı). */

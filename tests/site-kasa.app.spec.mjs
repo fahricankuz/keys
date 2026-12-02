@@ -2,6 +2,7 @@
 // onay ister; Rapor'da dönemin kasası.
 import { test, expect } from '@playwright/test';
 import { serveDist, seed, PW, ensureDist, ID , pickRole } from './app-helpers.mjs';
+import { pickDate } from './tarih-yardimci.mjs';
 import { watchErrors, PNG } from './helpers.mjs';
 
 const DIST = new URL('../app/dist-fake', import.meta.url).pathname;
@@ -52,7 +53,7 @@ test('kasa: devreden 9.500, tahsilat 1.500; kategoriyle ve faturayla gider eklen
   await expect(page.getByText('₺11.000').first()).toBeVisible();                  // kalan: 9.500 + 1.500
   await page.getByRole('button', { name: 'Asansör', exact: true }).click();
   await page.getByLabel('Tutar (₺)').fill('2500');
-  await page.getByLabel('Tarih', { exact: true }).fill(ist);
+  await pickDate(page, 'Tarih', ist);
   const pick = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: /Dosya seç|Fotoğraf/ }).first().click();
   await (await pick).setFiles(PNG);

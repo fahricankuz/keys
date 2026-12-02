@@ -5,6 +5,7 @@
 import { test, expect } from '@playwright/test';
 import { serveDist, seed, PW, ensureDist, ID , pickRole } from './app-helpers.mjs';
 import { watchErrors, PNG } from './helpers.mjs';
+import { pickDate } from './tarih-yardimci.mjs';
 import { readFileSync } from 'node:fs';
 
 const DIST = new URL('../app/dist-fake', import.meta.url).pathname;
@@ -258,21 +259,26 @@ test('genel kurul: yönetim çağırır ve paketi açar, yoklama açar; malik ka
   await page.getByRole('link', { name: 'Genel kurul', exact: true }).first().click();
   await expect(page.getByText(/bağlayıcı değildir/).first()).toBeVisible();
   await page.getByRole('button', { name: 'Yeni genel kurul çağrısı' }).click();     // form düğmeyle açılır
-  await page.getByLabel('Tarih', { exact: true }).fill(later);
+  await pickDate(page, 'Tarih', later);
   await page.getByLabel('Yer', { exact: true }).fill('Kapalı otopark');
   await page.getByRole('button', { name: 'Çağrıyı yayınla' }).click();
   await expect(page.getByText('Katılacak 0 · Vekâlet 0 · Katılmayacak 0 · Yanıtsız 2')).toBeVisible();
+  // Toplantı paketi PDF olur: masaüstünde yeni sekmede açılır (PDF blob'u), dar ekranda dosya olarak iner.
+  await page.evaluate(() => { window.__pdf = []; const o = URL.createObjectURL.bind(URL); URL.createObjectURL = (b) => { window.__pdf.push({ type: b.type, size: b.size }); return o(b); }; });
   const popup = page.waitForEvent('popup');
   await page.getByRole('button', { name: 'Toplantı paketi' }).click();
   const pack = await popup;
-  await expect(pack.getByRole('heading', { name: 'Hazirun cetveli' })).toBeVisible();
-  await expect(pack.getByText('Ayşe Malik')).toBeVisible();
-  await expect(pack.getByText('Kapalı otopark')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__pdf.find((x) => x.type === 'application/pdf')?.size || 0)).toBeGreaterThan(50000);   // Inter gömülü PDF
   await pack.close();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const dl = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Toplantı paketi' }).click();
+  expect((await dl).suggestedFilename()).toMatch(/^toplanti-paketi-.*\.pdf$/);
+  await page.setViewportSize({ width: 1400, height: 960 });
 
   await page.getByRole('button', { name: 'Görüş yoklaması aç' }).click();
   await page.getByLabel('Soru').fill('Çatı yalıtımı yapılsın mı?');
-  await page.getByLabel('Bitiş tarihi').fill(later);
+  await pickDate(page, 'Bitiş tarihi', later);
   await page.getByRole('switch', { name: 'Arsa payıyla ağırlıklı sonuç' }).click();
   await page.getByRole('button', { name: 'Yoklamayı aç' }).click();
   await expect(page.getByText('Katılım: 0/2 daire · arsa payı 0/4')).toBeVisible();
@@ -364,7 +370,7 @@ test('sözleşmeler: yönetim asansör sözleşmesi ekler, kalan gün görünür
   await page.getByLabel('Firma').fill('Yükselen Asansör');
   const end = new Date(); end.setDate(end.getDate() + 20);
   const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-  await page.getByLabel('Bitiş', { exact: true }).fill(iso(end));
+  await pickDate(page, 'Bitiş', iso(end));
   await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
   await expect(page.getByText('Sözleşme eklendi.')).toBeVisible();
   await expect(page.getByText(/^(19|20) gün kaldı$/)).toBeVisible();   // tarayıcı İstanbul saatinde; CI makinesi UTC (gece günü bir kayar)

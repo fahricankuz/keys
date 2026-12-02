@@ -34,22 +34,39 @@ test('ham depo yolu "sb:" değerine çevrilir; adres, blob ve veri adresi olduğ
   expect(B.downloadName(site, 'Kira sözleşmesi')).toBe('Kira sözleşmesi.pdf');   // uzantı depodaki yoldan
 });
 
-test('toplantı paketi: telefonda pencere/blob yok → dosya olarak paylaşılır (çökmez); webde pencere açılır ve satır içi betik yok', async () => {
+const PACK_ARGS = { org: 'Atakum Sitesi', m: { id: 'abcdef123456', title: 'Olağan genel kurul', kind: 'olagan', held_at: '2026-12-23T16:00:00Z', place: 'Ataköy', agenda: ['Açılış'] },
+  d: { units: [{ id: 'u1', block: 'A', no: '1', share: 1, sector: 'site' }], residents: [], charges: [], expenses: [], requests: [], budgets: [] }, replies: [] };
+const FONTS = new URL('../app/public/fonts/', import.meta.url).pathname;
+
+test('toplantı paketi: telefonda pencere/blob yok → PDF dosyası olarak paylaşılır (yazı tipleri yerel dosyadan; ağdan bağımsız)', async () => {
   const M = await load(`export * from '${D}meeting.js'; export { host } from '${D}host.js';`);
-  const args = { org: 'Atakum Sitesi', m: { id: 'abcdef123456', title: 'Olağan genel kurul', kind: 'olagan', held_at: '2026-12-23T16:00:00Z', place: 'Ataköy', agenda: ['Açılış'] },
-    d: { units: [{ id: 'u1', block: 'A', no: '1', share: 1, sector: 'site' }], residents: [], charges: [], expenses: [], requests: [], budgets: [] }, replies: [] };
-  // Telefon: document ve window.open yok.
-  let saved = null;
-  M.host.saveFile = async (name, bytes, type) => { saved = { name, bytes, type }; return true; };
-  expect(typeof document).toBe('undefined');
-  const ok = await M.openMeetingPack(args);
-  expect(ok).toBe(true);
-  expect(saved.name).toBe('toplanti-paketi-abcdef12.html');
-  expect(saved.type).toBe('text/html');
-  const html = new TextDecoder().decode(saved.bytes);
-  expect(html).toContain('Atakum Sitesi');
-  expect(html).not.toMatch(/<script\b|onclick=/i);                                // satır içi betik (içerik güvenliği kuralı) yok
-  expect(html).not.toContain('Yazdır / PDF olarak kaydet');                       // çalışmayan düğme kaldırıldı; yazdırmayı açan sayfa tetikler
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u) => { const f = String(u).split('/fonts/')[1]; const b = readFileSync(FONTS + f); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; };
+  try {
+    let saved = null;
+    M.host.saveFile = async (name, bytes, type) => { saved = { name, bytes, type }; return true; };
+    expect(typeof document).toBe('undefined');                                    // telefon: document ve window.open yok
+    expect(await M.openMeetingPack(PACK_ARGS)).toBe(true);
+    expect(saved.name).toBe('toplanti-paketi-abcdef12.pdf');
+    expect(saved.type).toBe('application/pdf');
+    expect(new TextDecoder().decode(saved.bytes.slice(0, 5))).toBe('%PDF-');
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('toplantı paketi: PDF hazırlanamazsa (yazı tipi alınamadı) telefonda HTML belgeye düşer; satır içi betik yok', async () => {
+  const M = await load(`export * from '${D}meeting.js'; export { host } from '${D}host.js';`);
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error('ağ yok'); };
+  try {
+    let saved = null;
+    M.host.saveFile = async (name, bytes, type) => { saved = { name, bytes, type }; return true; };
+    expect(await M.openMeetingPack(PACK_ARGS)).toBe(true);
+    expect(saved.name).toBe('toplanti-paketi-abcdef12.html');
+    expect(saved.type).toBe('text/html');
+    const html = new TextDecoder().decode(saved.bytes);
+    expect(html).toContain('Atakum Sitesi');
+    expect(html).not.toMatch(/<script\b|onclick=/i);                              // satır içi betik (içerik güvenliği kuralı) yok
+  } finally { globalThis.fetch = realFetch; }
 });
 
 test('giriş noktaları: Dosya seç telefonda kamera ve galeri de sunar; belge listeleri ham yolla da indirir', () => {
@@ -59,4 +76,45 @@ test('giriş noktaları: Dosya seç telefonda kamera ve galeri de sunar; belge l
   expect(f).toContain("(camera || kind === 'doc')");
   const b = readFileSync(D + 'backend.js', 'utf8');
   for (const fn of ['fileUrl', 'downloadFile', 'downloadName']) expect(b, fn).toMatch(new RegExp(`function ${fn}\\([^)]*\\)\\{\\n(?:.*\\n)?\\s+v = asStored\\(v\\);`));
+});
+
+test('telefon: indirilen dosya önce cihaza kaydedilir (paylaşım / Dosyalara kaydet); olmazsa ya da hata verirse tarayıcıda açılır', async () => {
+  const B = await load(`export { downloadFile } from '${D}backend.js'; export { host } from '${D}host.js'; export { Platform } from 'react-native';`);
+  B.Platform.OS = 'ios';
+  const pdf = 'data:application/pdf;base64,JVBERi0xLjQK';
+  const calls = [];
+  B.host.notify = () => {};
+  B.host.openUrl = (u) => calls.push(['ac', u]);
+  // 1) Cihaza kaydedilir: ad ve adres paylaşım kancasına gider, tarayıcı açılmaz.
+  B.host.saveUrl = async (u, name) => { calls.push(['kaydet', name]); return true; };
+  expect(await B.downloadFile(pdf, 'Dekont Aralık')).toBe(true);
+  expect(calls).toEqual([['kaydet', 'Dekont Aralık.pdf']]);
+  // 2) Kaydedilemedi (paylaşım yok): tarayıcıda açılır.
+  calls.length = 0;
+  B.host.saveUrl = async () => false;
+  expect(await B.downloadFile(pdf, 'Dekont')).toBe(true);
+  expect(calls).toEqual([['ac', pdf]]);
+  // 3) Kanca hata verirse çökmez, tarayıcıda açılır.
+  calls.length = 0;
+  B.host.saveUrl = async () => { throw new Error('indirilemedi'); };
+  expect(await B.downloadFile(pdf, 'Dekont')).toBe(true);
+  expect(calls).toEqual([['ac', pdf]]);
+  // 4) Güvenli olmayan adres hiçbir yere gitmez.
+  calls.length = 0;
+  expect(await B.downloadFile('javascript:alert(1)', 'x')).toBe(false);
+  expect(calls).toEqual([]);
+});
+
+test('yükleme: HEIC/HEIF fotoğraf ".bin" değil gerçek uzantıyla saklanır', () => {
+  const b = readFileSync(D + 'backend.js', 'utf8');
+  expect(b).toContain("'image/heic':'heic'");
+  expect(b).toContain("'image/heif':'heif'");
+});
+
+test('telefon: giriş tutanağı belge dosyası olarak paylaşılır; "Dekontu aç" telefonda window.open kullanmaz', () => {
+  const s = readFileSync(D + 'services.js', 'utf8');
+  expect(s).toContain("'text/html'");
+  expect(s).toMatch(/giris-tutanagi-/);
+  const site = readFileSync(new URL('../app/src/app-ui/site.tsx', import.meta.url), 'utf8');
+  expect(site).toMatch(/Platform\.OS === 'web'\) window\.open\(u, '_blank'\); else Linking\.openURL\(u\)/);
 });
