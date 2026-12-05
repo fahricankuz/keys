@@ -4,12 +4,34 @@
    - Yazı tipi: TrueType (Inter) dosyası PDF'e gömülür (Type0 / CIDFontType2, Identity-H, ToUnicode): Türkçe harfler ve ₺ doğru çıkar,
      metin seçilebilir ve aranabilir. Yalnız kullanılan karakterlerin genişlikleri yazılır; yazı tipi dosyası bütün olarak gömülür.
    - Yerleşim: üstten başlayan koordinat (y aşağı artar), kelime sarma, tablo (hücre sarma, sayfa sonunda başlık tekrarı), sayfa altbilgisi.
-   - Çizim: dikdörtgen, yuvarlatılmış dikdörtgen, çizgi, halka. Resim yok (logo vektör çizilir). */
+   - Çizim: dikdörtgen, yuvarlatılmış dikdörtgen, çizgi, halka ve PNG görsel (marka logosu): PNG'nin sıkıştırılmış veri akışı olduğu gibi gömülür
+     (Flate + PNG önkestirimi); çözme ve yeniden sıkıştırma yoktur. Yalnız 8 bit RGB, taramasız PNG desteklenir.
+   - Başlık yazı tipi (isteğe bağlı): fonts.display (Inter Tight ExtraBold) verilirse weight: 'display' ile kullanılır, yoksa kalın yazı tipi. */
 
 import { zlibSync } from 'fflate';
 
 export const A4 = { w: 595.28, h: 841.89 };
 const enc = new TextEncoder();
+
+/* ---------------- PNG okuma ---------------- */
+
+/** PNG baytlarından genişlik, yükseklik ve birleştirilmiş IDAT akışını okur. 8 bit RGB (renk türü 2), taramasız olmalıdır. */
+export function parsePng(bytes) {
+  const sig = [137, 80, 78, 71, 13, 10, 26, 10];
+  if (bytes.length < 33 || sig.some((v, i) => bytes[i] !== v)) throw new Error('PNG değil');
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let w = 0, h = 0, depth = 0, type = -1, inter = 0;
+  const idat = [];
+  for (let o = 8; o + 8 <= bytes.length;) {
+    const len = dv.getUint32(o), name = String.fromCharCode(bytes[o + 4], bytes[o + 5], bytes[o + 6], bytes[o + 7]), body = bytes.subarray(o + 8, o + 8 + len);
+    if (name === 'IHDR') { w = dv.getUint32(o + 8); h = dv.getUint32(o + 12); depth = bytes[o + 16]; type = bytes[o + 17]; inter = bytes[o + 20]; }
+    else if (name === 'IDAT') idat.push(body);
+    else if (name === 'IEND') break;
+    o += 12 + len;
+  }
+  if (!w || !h || depth !== 8 || type !== 2 || inter !== 0 || !idat.length) throw new Error('PNG biçimi desteklenmiyor (8 bit RGB, taramasız olmalı)');
+  return { w, h, data: concat(idat) };
+}
 
 /* ---------------- TrueType okuma ---------------- */
 
@@ -86,16 +108,23 @@ export class Pdf {
   constructor({ title = '', author = 'anahtar', fonts }) {
     this.title = title; this.author = author;
     this.fonts = { regular: new Font('F1', fonts.regular.name, fonts.regular.bytes), bold: new Font('F2', fonts.bold.name, fonts.bold.bytes) };
+    if (fonts.display) this.fonts.display = new Font('F3', fonts.display.name, fonts.display.bytes);
+    // Marka logosu (PNG baytları): verilmezse ya da okunamazsa belge logosuz üretilir (this.logo null).
+    this.logo = null;
+    if (fonts.logo) { try { this.logo = parsePng(fonts.logo); } catch { this.logo = null; } }
+    this.images = [];
+    /** İkinci sayfadan itibaren her yeni sayfanın başında çağrılır (doc) → kısa sayfa başlığı çizer; y'yi içeriğin başladığı yere getirir. */
+    this.header = null;
     this.pages = [];
     this.margin = 42; this.top = 42; this.bottom = 54;
     this.newPage();
   }
   get page() { return this.pages[this.pages.length - 1]; }
-  newPage() { this.pages.push({ ops: [] }); this.y = this.top; return this; }
+  newPage() { this.pages.push({ ops: [] }); this.y = this.top; if (this.header && this.pages.length > 1) this.header(this); return this; }
   /** Bu kadar yükseklik sığmıyorsa yeni sayfa açar (true: açıldı). */
   ensure(h) { if (this.y + h > A4.h - this.bottom) { this.newPage(); return true; } return false; }
   get width() { return A4.w - 2 * this.margin; }
-  font(weight) { return weight === 'bold' ? this.fonts.bold : this.fonts.regular; }
+  font(weight) { return weight === 'display' ? (this.fonts.display || this.fonts.bold) : weight === 'bold' ? this.fonts.bold : this.fonts.regular; }
   op(s) { this.page.ops.push(s); }
   Y(y) { return A4.h - y; }
 
@@ -122,6 +151,13 @@ export class Pdf {
     this.op(`${hexColor(color)} RG ${num(width)} w ${num(X + r)} ${num(Yc)} m ${num(X + r)} ${num(Yc + k)} ${num(X + k)} ${num(Yc + r)} ${num(X)} ${num(Yc + r)} c `
       + `${num(X - k)} ${num(Yc + r)} ${num(X - r)} ${num(Yc + k)} ${num(X - r)} ${num(Yc)} c ${num(X - r)} ${num(Yc - k)} ${num(X - k)} ${num(Yc - r)} ${num(X)} ${num(Yc - r)} c `
       + `${num(X + k)} ${num(Yc - r)} ${num(X + r)} ${num(Yc - k)} ${num(X + r)} ${num(Yc)} c h S`);
+  }
+
+  /** PNG görseli (parsePng çıktısı) verilen kutuya çizer. */
+  image(png, x, y, w, h) {
+    let i = this.images.indexOf(png);
+    if (i < 0) i = this.images.push(png) - 1;
+    this.op(`q ${num(w)} 0 0 ${num(h)} ${num(x)} ${num(this.Y(y + h))} cm /Im${i + 1} Do Q`);
   }
 
   /* -- metin -- */
@@ -238,7 +274,8 @@ export class Pdf {
       const tuId = add(stream('', enc.encode(cmap)));
       fontRefs[f.key] = add(`<< /Type /Font /Subtype /Type0 /BaseFont /${f.name} /Encoding /Identity-H /DescendantFonts [${cidId} 0 R] /ToUnicode ${tuId} 0 R >>`);
     }
-    const res = `<< /Font << ${Object.entries(fontRefs).map(([k, id]) => `/${k} ${id} 0 R`).join(' ')} >> >>`;
+    const imgRefs = this.images.map((im, i) => `/Im${i + 1} ` + add(concat([enc.encode(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors 3 /Columns ${im.w} /BitsPerComponent 8 >> /Length ${im.data.length} >>\nstream\n`), im.data, enc.encode('\nendstream')])) + ' 0 R');
+    const res = `<< /Font << ${Object.entries(fontRefs).map(([k, id]) => `/${k} ${id} 0 R`).join(' ')} >>${imgRefs.length ? ` /XObject << ${imgRefs.join(' ')} >>` : ''} >>`;
     const pageIds = this.pages.map((p) => {
       const cId = add(stream('', enc.encode(p.ops.join('\n'))));
       return add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${A4.w} ${A4.h}] /Resources ${res} /Contents ${cId} 0 R >>`);

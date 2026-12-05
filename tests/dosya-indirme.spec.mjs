@@ -36,12 +36,12 @@ test('ham depo yolu "sb:" değerine çevrilir; adres, blob ve veri adresi olduğ
 
 const PACK_ARGS = { org: 'Atakum Sitesi', m: { id: 'abcdef123456', title: 'Olağan genel kurul', kind: 'olagan', held_at: '2026-12-23T16:00:00Z', place: 'Ataköy', agenda: ['Açılış'] },
   d: { units: [{ id: 'u1', block: 'A', no: '1', share: 1, sector: 'site' }], residents: [], charges: [], expenses: [], requests: [], budgets: [] }, replies: [] };
-const FONTS = new URL('../app/public/fonts/', import.meta.url).pathname;
+const PUBLIC = new URL('../app/public/', import.meta.url).pathname;
 
 test('toplantı paketi: telefonda pencere/blob yok → PDF dosyası olarak paylaşılır (yazı tipleri yerel dosyadan; ağdan bağımsız)', async () => {
   const M = await load(`export * from '${D}meeting.js'; export { host } from '${D}host.js';`);
   const realFetch = globalThis.fetch;
-  globalThis.fetch = async (u) => { const f = String(u).split('/fonts/')[1]; const b = readFileSync(FONTS + f); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; };
+  globalThis.fetch = async (u) => { const p = '/' + String(u).split('anahtar.io/')[1]; const b = readFileSync(PUBLIC + p.slice(1)); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; };   // yazı tipleri ve logo yerel dosyadan
   try {
     let saved = null;
     M.host.saveFile = async (name, bytes, type) => { saved = { name, bytes, type }; return true; };
@@ -50,6 +50,7 @@ test('toplantı paketi: telefonda pencere/blob yok → PDF dosyası olarak payla
     expect(saved.name).toBe('toplanti-paketi-abcdef12.pdf');
     expect(saved.type).toBe('application/pdf');
     expect(new TextDecoder().decode(saved.bytes.slice(0, 5))).toBe('%PDF-');
+    expect(Buffer.from(saved.bytes).toString('latin1')).toContain('/Subtype /Image');            // yüklenen gerçek logo gömülü
   } finally { globalThis.fetch = realFetch; }
 });
 
