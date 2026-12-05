@@ -6,36 +6,12 @@
 import { t, locale } from './i18n.js';
 import { tl, fmtFull } from './util.js';
 import { Pdf } from './pdf.js';
-import { loadPdfFonts, section, C } from './meeting-pdf.js';
+import { loadPdfFonts, section, C, up, brandBand, brandTitle, runningHeader } from './pdf-brand.js';
 import { formDef, disclaimer, day, lines, num, pct } from './belge-form.js';
 
-const up = (s) => String(s).toLocaleUpperCase(locale() === 'en-GB' ? 'en' : 'tr-TR');
 
-/** Üst bant: kırmızı "a" işareti + wordmark, sağda belge türü. */
-function band(doc, tag) {
-  const x = doc.margin, w = doc.width, y = doc.y, bold = doc.font('bold');
-  doc.rect(x, y, w, 56, { fill: C.ink, radius: 14 });
-  doc.rect(x + 16, y + 15, 26, 26, { fill: C.brick, radius: 7 });
-  doc.put('a', x + 16 + (26 - bold.width('a', 19)) / 2, y + 15 + 19.5, { weight: 'bold', size: 19, color: C.cream });
-  doc.put('anahtar', x + 50, y + 36, { weight: 'bold', size: 21, color: C.cream });
-  const lab = up(tag);
-  doc.put(lab, x + w - 16 - doc.font('regular').width(lab, 8.5), y + 32.5, { size: 8.5, color: C.band });
-  doc.y = y + 56 + 28;
-}
-
-/** Başlık: tek kelime kiremit vurgulu (kimlik kuralı: "tek vurgulu kelime"). Başlık satıra sığmazsa sarılır, vurgu yapılmaz. */
-function title(doc, text, kind) {
-  const size = 24, bold = doc.font('bold'), words = text.split(' ');
-  const hl = kind === 'karar' ? 0 : Math.min(2, Math.max(0, words.length - 2));
-  if (bold.width(text, size) > doc.width) { doc.text(text, { weight: 'bold', size, lead: 1.15, gap: 8 }); return; }
-  let x = doc.margin;
-  const y = doc.y + size;
-  words.forEach((wd, i) => {
-    doc.put(wd, x, y, { weight: 'bold', size, color: i === hl ? C.brick : C.ink });
-    x += bold.width(wd + ' ', size);
-  });
-  doc.y = y + 12;
-}
+/** Başlıkta vurgulanacak kelimenin sırası (kimlik kuralı: tek vurgulu kelime): "Kira bedeli artış bildirimi" → artış. */
+const hlIndex = (kind, text) => (kind === 'karar' ? 0 : Math.min(2, Math.max(0, text.split(' ').length - 2)));
 
 /** Ad-değer tablosu (sol sütun krem). */
 function facts(doc, rows) {
@@ -115,8 +91,9 @@ export function formDocPdf(kind, v = {}, fonts, now = new Date()) {
   const def = formDef(kind);
   if (!def) throw new Error('Bilinmeyen belge');
   const doc = new Pdf({ title: def.title, fonts });
-  band(doc, def.title);
-  title(doc, def.title, kind);
+  runningHeader(doc, def.title);
+  brandBand(doc, def.title);
+  brandTitle(doc, def.title, hlIndex(kind, def.title));
   (kind === 'artis' ? artis : kind === 'cagri' ? cagri : karar)(doc, v);
   warning(doc, disclaimer());
   doc.y += 8;

@@ -26,3 +26,14 @@ export function extract(bytes) {
   }
   return { raw: s, pages, text: pages.flat().join('\n') };
 }
+
+/** Marka yazı tipleri ve logo (app/public): Inter normal ve kalın, Inter Tight ExtraBold, PDF logosu PNG'si. */
+import { readFileSync } from 'node:fs';
+export function markaFonts(logo = true) {
+  const P = new URL('../app/public/', import.meta.url).pathname;
+  return {
+    regular: { name: 'Inter-Regular', bytes: readFileSync(P + 'fonts/inter-400.ttf') }, bold: { name: 'Inter-Bold', bytes: readFileSync(P + 'fonts/inter-700.ttf') },
+    display: { name: 'InterTight-ExtraBold', bytes: readFileSync(P + 'fonts/intertight-800.ttf') },
+    logo: logo ? new Uint8Array(readFileSync(P + 'marka/anahtar-logo-pdf.png')) : null
+  };
+}
