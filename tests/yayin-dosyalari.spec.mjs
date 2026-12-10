@@ -36,7 +36,9 @@ test('CSP: Sentry DSN verilince connect-src yalnız alım adresinin kaynağını
   harden(d, { EXPO_PUBLIC_SENTRY_DSN_WEB: DSN });
   for (const f of ['index.html', 'giris.html']) {
     const c = csp(d, f);
-    expect(c['connect-src'], f).toEqual(["'self'", 'blob:', 'data:', API, 'wss://abcd.supabase.co', 'https://o4510000000.ingest.de.sentry.io']);
+    // Ana sayfa reklam ölçümü sayfasıdır (çerez onayıyla Google Ads): connect-src'de Sentry'den sonra Google adresleri de olur; giriş sayfasında olmaz.
+    const temel = ["'self'", 'blob:', 'data:', API, 'wss://abcd.supabase.co', 'https://o4510000000.ingest.de.sentry.io'];
+    expect(f === 'giris.html' ? c['connect-src'] : c['connect-src'].slice(0, temel.length), f).toEqual(temel);
     for (const k of ['script-src', 'img-src', 'frame-src', 'default-src']) expect(c[k].join(' '), f + ' ' + k).not.toMatch(/sentry/);
     expect(readFileSync(join(d, f), 'utf8')).not.toMatch(/abc123def456|4510000001/);
   }

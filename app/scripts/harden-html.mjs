@@ -41,17 +41,29 @@ const fontCss = () => '<style>' + FONT_FACES.map(([fam, file]) =>
 const sha = (s) => `'sha256-${createHash('sha256').update(s).digest('base64')}'`;
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
-function csp(hashes) {
+/** Google Ads reklam ölçümü (yalnız ADS_PAGES sayfalarında, çerez onayından sonra; public/cerez.js). CSP yalnız bu sayfalarda genişler. */
+const ADS = {
+  script: 'https://www.googletagmanager.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://www.google.com',
+  img: 'https://www.googletagmanager.com https://www.google.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://*.google-analytics.com',
+  connect: 'https://*.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://www.google.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://stats.g.doubleclick.net',
+  frame: 'https://td.doubleclick.net https://www.googletagmanager.com'
+};
+// Tanıtım, yasal ve kayıt sayfaları. Giriş yapılan panel, yönetici, giriş, şifre ve davet sayfalarına etiket konmaz (adreslerinde kimlik bulunabilir).
+const ADS_PAGES = /^(|cozumler(\/.*)?|blog(\/.*)?|destek|merhaba|gizlilik|kosullar|hesap-silme|kurumsal|kira-artis-hesaplama|depozito-hesaplama|satin-al|kayit(\/.*)?)$/;
+
+function csp(hashes, ads = false) {
   const ts = turnstile;
+  const more = (k) => (ads ? ' ' + ADS[k] : '');
+  const frames = [ts, ads ? ADS.frame : ''].filter(Boolean).join(' ');
   return [
     "default-src 'self'",
-    `script-src 'self' ${hashes.join(' ')} ${ts}`.trim(),
+    `script-src 'self' ${hashes.join(' ')} ${ts}${more('script')}`.trim(),
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: blob: ${api}`.trim(),
+    `img-src 'self' data: blob: ${api}${more('img')}`.trim(),
     "font-src 'self' data:",
-    `connect-src 'self' blob: data: ${api} ${ws} ${ts} ${sentry}`.replace(/\s+/g, ' ').trim(),
+    `connect-src 'self' blob: data: ${api} ${ws} ${ts} ${sentry}${more('connect')}`.replace(/\s+/g, ' ').trim(),
     `media-src 'self' blob: data: ${api}`.trim(),
-    ts ? `frame-src ${ts}` : "frame-src 'none'",
+    frames ? `frame-src ${frames}` : "frame-src 'none'",
     "worker-src 'self' blob:",
     "manifest-src 'self'",
     "object-src 'none'",
@@ -137,8 +149,10 @@ for (const file of walk(out)) {
   // Elle yazılmış sayfalar (destek, yasal metinler) kendi başlık ve açıklamasını taşır; onlara yenisi eklenmez.
   const key = pageKey(file);
   const own = /<title>/.test(html);
+  const ads = ADS_PAGES.test(key);
   const head = [
-    `<meta http-equiv="Content-Security-Policy" content="${esc(csp(hashes))}"/>`,
+    `<meta http-equiv="Content-Security-Policy" content="${esc(csp(hashes, ads))}"/>`,
+    ...(ads ? [`<script src="${base}/cerez.js" defer></script>`] : []),
     ...(own ? [] : [
       `<title>${title}</title>`,
       `<meta name="description" content="${esc(desc)}"/>`,
