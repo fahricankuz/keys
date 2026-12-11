@@ -43,6 +43,8 @@ export async function hydrated(page, locator) {
 export function serveDist(root, port) {
   const server = createServer(async (req, res) => {
     const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    // Çerez bandı (Google Ads onayı) gerçek sitede kayıt formunun alt kısmını kapatır; uygulama testlerinde kapalıdır. Bandın kendi testi: tests/google-ads-etiket.spec.mjs.
+    if (path === '/cerez.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); return res.end('/* test: çerez bandı yok */'); }
     const tries = [path, path + '.html', join(path, 'index.html')];
     for (const p of tries) {
       try {

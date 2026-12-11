@@ -89,7 +89,7 @@ test('gizlilik: veri sorumlusu, işleyiciler, yurt dışı aktarım, saklama sü
   for (const s of ['m. 5/2', 'm. 11', 'm. 7']) expect(h).toContain(s);
   for (const s of ['30 gün', '90 gün', '2 gün', '6 ay', '10 yıl']) expect(h, s).toContain(s);
   expect(h).toMatch(/18 yaşından küçükler/);
-  expect(h).toMatch(/reklam, takip ya da analiz amaçlı çerez/);
+  expect(h).toMatch(/Reklam ölçümü \(isteğe bağlı, yalnızca web sitesi\)/);        // reklam çerezi yalnız web'de ve onayla (tests/google-ads-etiket.spec.mjs)
   expect(h).toContain('href="mailto:info@anahtar.io"');
   expect(h).toContain('id="saklama"');
   expect(h).toMatch(/Ayarlar → Hesap → Hesabı sil/);

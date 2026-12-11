@@ -10,6 +10,7 @@ import { pwProblem, pwReady } from '../domain/sifre';
 import { CONFIG } from '../domain/config';
 import { INVITE_INPUT_MAX, inviteCodeFromInput, normalizeInviteCode } from '../domain/invite-code';
 import { t } from '../domain/i18n';
+import { trackSignup } from '../domain/ads';
 import { Button, Field, PressScale, Text } from '../ui/kit';
 import { fonts, useColors } from '../ui/theme';
 
@@ -60,6 +61,7 @@ export default function SignupForm({ role, site = false }: { role: Role; site?: 
     setBusy(true); setErr(null); setSent(true);
     const e = await signUp({ name, email, password: pw, role, phone, invite: role === 'tenant' ? code : '' });
     setBusy(false);
+    if (e === 'CONFIRM' || !e) trackSignup();      // hesap açıldı (e-posta onayı beklese de): Google Ads dönüşümü, yalnız çerez onayıyla (web)
     if (e === 'CONFIRM') { setSent(false); setInfo(t('E-postana bir onay bağlantısı gönderdik. Bağlantıya tıklayınca hesabın açılır ve doğrudan paneline geçersin.') + (withCode && code.trim() ? ' ' + t('Davet kodun kaydedildi; ilk girişte otomatik kullanılacak.') : '')); }
     else if (e) { setSent(false); setErr(e); }
     else router.replace('/uygulama');

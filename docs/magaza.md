@@ -101,7 +101,7 @@ Mülk sahibinin paketi süresiz açıktır, mülkte ödeme, talep ve mesaj örne
 | Gizlilik manifesti (iOS) | `app.json` → `ios.privacyManifests` (takip yok; toplanan veri türleri aşağıda) |
 | Şifreleme beyanı | `ITSAppUsesNonExemptEncryption: false` (yalnız HTTPS) |
 | İzinler | Yalnız kamera ve galeri (açıklamalı); mikrofon, eski depolama, ekran üstü çizim ve reklam kimliği (`AD_ID`) engelli; Android yedeklemesi kapalı (`allowBackup: false`) |
-| Takip ve reklam | Yok: App Tracking Transparency izni ve çerez bandı gerekmez |
+| Takip ve reklam | Uygulamada yok: App Tracking Transparency izni gerekmez. Web sitesinin tanıtım ve kayıt sayfalarında yalnızca çerez onayıyla Google Ads ölçümü vardır ([google-ads-etiket.md](google-ads-etiket.md)); mağaza formlarını etkilemez |
 
 **Gizlilik manifesti değişiklikleri** (bu sürümde): eklendi: *Satın alma geçmişi* (abonelik), *Cihaz kimliği* (bildirim
 anahtarı), *Performans verisi* ve *Diğer tanılama verisi* (Sentry hata izleme); kaldırıldı: *Ödeme bilgisi* (kart bilgisi
