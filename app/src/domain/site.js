@@ -11,7 +11,7 @@ import { client, live, storeFile, inviteLink, inviteRejected } from './backend.j
 import { waLink } from './wa.js';
 import { storedPath } from './mapping.js';
 import { emit, S, ui } from './state.js';
-import { iso, mkey, match, dueIn, dueIso, unitDueDay, LAST_DAY } from './util.js';
+import { iso, mkey, match, dueIn, dueIso, unitDueDay, LAST_DAY, addM } from './util.js';
 import { CONFIG } from './config.js';
 import { amountIn, chargeIn } from './fx-report.js';
 import { normalizeInviteCode, isSiteInviteCode } from './invite-code.js';
@@ -469,17 +469,19 @@ export async function saveAuto(oid, a, prev = null, today = new Date()){
   must(await (await db()).from('site_auto').upsert({ org_id: oid, enabled: !!a.enabled, run_day: run, due_day: due, start_month: start, updated_at: new Date().toISOString(),
     ...(a.rent_due_day != null ? { rent_due_day: day(a.rent_due_day, 1) } : {}) }));
 }
-/** Sonraki otomatik tahakkuk: { date, due } (kapalıysa null). */
+/** Sonraki otomatik tahakkuk: { month, date: yazılacağı gün, due: son ödeme } (kapalıysa null). */
 export function nextAuto(a, today = new Date()){
   if (!a || !a.enabled) return null;
-  const run = Number(a.run_day) || 1, due = Number(a.due_day) || 10;
+  const due = Number(a.due_day) || 10;
+  // Sunucu (site_auto_run): ayın kaydı önceki ayın 25'inde yazılır; 25'i kaçarsa ay içinde.
   const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  let d = new Date(today.getFullYear(), today.getMonth(), run);
-  const doneThis = a.last_month === mkey(today) || (a.start_month && a.start_month > mkey(today));
-  if (d < t0 || doneThis) d = new Date(today.getFullYear(), today.getMonth() + 1, run);
-  if (a.start_month && mkey(d) < a.start_month) { const [y, m] = a.start_month.split('-').map(Number); d = new Date(y, m - 1, run); }
-  const dd = dueIn(d.getFullYear(), d.getMonth() + (due < run ? 1 : 0), due);
-  return { date: iso(d), due: iso(dd), month: mkey(d) };
+  let m = mkey(today.getDate() >= 25 ? addM(t0, 1) : t0);
+  const after = (k) => { const [y, mm] = k.split('-').map(Number); return mkey(new Date(y, mm, 1)); };
+  if (a.last_month && a.last_month >= m) m = after(a.last_month);
+  if (a.start_month && a.start_month > m) m = a.start_month;
+  const [y, mm] = m.split('-').map(Number);
+  const w = new Date(y, mm - 2, 25);
+  return { date: iso(w < t0 ? t0 : w), due: iso(dueIn(y, mm - 1, due)), month: m };
 }
 
 /* ---- Kartla ödeme (sanal POS; ödeme kuruluşu bağlanınca açılır) ---- */
@@ -496,15 +498,27 @@ export function cardTotal(amount){
 const dueOn = (u, month, kind, auto) => { const d = unitDueDay(u, kind, auto); return d ? dueIso(month, d) : null; };
 
 /** Toplu tahakkuk: seçilen aya ve türe dağıtılan tutarlar (aynı ay/tür/başlık için daha önce girilmiş birimler atlanır). */
-export async function createCharges(oid, { month, kind, title = '', mode, value, units, existing = [], fx = {}, auto = null }){
+/** due: elle seçilen son ödeme günü (YYYY-AA-GG); verilirse tüm kayıtlara yazılır (konutta ek ödeme). */
+export async function createCharges(oid, { month, kind, title = '', mode, value, units, existing = [], fx = {}, auto = null, due = /** @type {string | null} */ (null) }){
   const taken = new Set(existing.filter((x) => x.month === month && x.kind === kind && (x.title || '') === (title || '')).map((x) => x.unit_id));
   const unitBy = Object.fromEntries(units.map((u) => [u.id, u]));
   const rows = distribute(units, mode, value, fx).filter((x) => !taken.has(x.unit_id))
     .map((x) => Object.assign({ org_id: oid, unit_id: x.unit_id, month, kind, title: kind === 'ozel' ? title : '', amount: x.amount,
-      due_on: dueOn(unitBy[x.unit_id], month, kind, auto) }, x.currency && x.currency !== 'TRY' ? { currency: x.currency, fx: x.fx, orig_amount: x.orig_amount } : {}));
+      due_on: due || dueOn(unitBy[x.unit_id], month, kind, auto) }, x.currency && x.currency !== 'TRY' ? { currency: x.currency, fx: x.fx, orig_amount: x.orig_amount } : {}));
   if (!rows.length) return 0;
   must(await (await db()).from('site_charges').insert(rows));
   return rows.length;
+}
+/** Yönetim, ödenmemiş kaydın tutarını ve son ödeme gününü elle değiştirir (ör. ay ortası sözleşmede gün oranlı kira).
+    Sunucu yalnız tahakkuk yetkisi olana izin verir (guard_site_charges). Dövizli kayıtta döviz tutarı aynı oranda güncellenir. */
+export async function editCharge(ch, { amount, due }){
+  const a = Math.round(Number(amount) * 100) / 100;
+  if (!(a > 0)) throw new Error(t('Tutar sıfırdan büyük olmalı.'));
+  const v = { amount: a, due_on: due || null };
+  if (ch.orig_amount != null && Number(ch.amount) > 0) v.orig_amount = Math.round(Number(ch.orig_amount) * a / Number(ch.amount) * 100) / 100;
+  // Yalnız hâlâ açık kayıt: düzenlerken dekont gelmişse (onay bekliyor) tutar değişmez.
+  const r = must(await (await db()).from('site_charges').update(v).eq('id', ch.id).eq('status', 'open').select('id'));
+  if (!(r || []).length) throw new Error(t('Bu kayıt artık açık değil; sayfayı yenile.'));
 }
 export async function deleteCharge(id){ must(await (await db()).from('site_charges').delete().eq('id', id)); }
 

@@ -28,6 +28,8 @@ export const COMMERCIAL_COLUMNS = [
   { key: 'rent', header: 'Aylık kira', example: '85000', aliases: ['kira', 'aylik kira', 'rent'] },
   { key: 'currency', header: 'Para birimi', example: 'TRY', aliases: ['para', 'para birimi', 'doviz', 'currency'] },
   { key: 'aidat', header: 'Ortak gider (₺)', example: '', aliases: ['ortak gider', 'ortak gider tl', 'aidat'] },
+  { key: 'dueDay', header: 'Kira ödeme günü', example: '5', aliases: ['kira odeme gunu', 'kira gunu', 'odeme gunu', 'vade', 'due day'] },
+  { key: 'aidatDueDay', header: 'Ortak gider ödeme günü', example: '', aliases: ['ortak gider odeme gunu', 'ortak gider gunu', 'aidat odeme gunu', 'aidat gunu'] },
   { key: 'tenantName', header: 'Kiracı', example: 'Moda Giyim A.Ş.', aliases: ['kiraci', 'kiraci adi', 'firma', 'tenant'] },
   { key: 'tenantPhone', header: 'Kiracı telefonu', example: '0212 000 00 00', aliases: ['kiraci telefon', 'kiraci telefonu', 'telefon', 'phone'] },
   { key: 'tenantEmail', header: 'Kiracı e-posta', example: 'muhasebe@ornek.com', aliases: ['kiraci eposta', 'kiraci e posta', 'eposta', 'e posta', 'email'] }
@@ -37,6 +39,14 @@ export const unitColumns = (commercial) => (commercial ? COMMERCIAL_COLUMNS : SI
 const MAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PHONE = /^\+?[0-9 ()-]{7,20}$/;
 const key = (block, no) => norm(block) + '|' + norm(no);
+/** Ödeme günü: 1–31 ya da "ayın son günü" (31). Boş: null; okunamazsa NaN. */
+export function readDueDay(v){
+  const s = norm(v);
+  if (!s) return null;
+  if (/son/.test(s)) return 31;
+  const n = Number(s.replace(/\.$/, ''));
+  return Number.isInteger(n) && n >= 1 && n <= 31 ? n : NaN;
+}
 
 /**
  * Dosya satırları → { fatal, items }. items: { line, unit, people, errors }.
@@ -75,6 +85,13 @@ export function validateUnits(table, commercial = false, existing = []){
       const cur = get('currency').toUpperCase();
       unit.rent = Number.isNaN(rent) ? null : rent;
       unit.currency = /USD|\$/.test(cur) ? 'USD' : /EUR|€/.test(cur) ? 'EUR' : 'TRY';
+      const aidat = num(get('aidat')), due = readDueDay(get('dueDay')), aidatDue = readDueDay(get('aidatDueDay'));
+      if (Number.isNaN(aidat)) errors.push({ msg: 'Ortak gider okunamadı' });
+      if (Number.isNaN(due)) errors.push({ msg: 'Kira ödeme günü 1–31 ya da “ayın son günü” olmalı' });
+      if (Number.isNaN(aidatDue)) errors.push({ msg: 'Ortak gider ödeme günü 1–31 ya da “ayın son günü” olmalı' });
+      unit.aidat = Number.isNaN(aidat) ? null : aidat;
+      unit.due_day = Number.isNaN(due) ? null : due;
+      unit.aidat_due_day = Number.isNaN(aidatDue) ? null : aidatDue;
     } else {
       const share = num(get('share')), aidat = num(get('aidat'));
       if (Number.isNaN(share)) errors.push({ msg: 'Arsa payı okunamadı' });
@@ -104,7 +121,8 @@ export async function importUnitItems(oid, items, commercial = false){
   if (!ok.length) return { units: 0, people: 0, mailed: 0 };
   const c = await client();
   const res = await c.from('site_units').insert(ok.map((x) => Object.assign({ org_id: oid, block: x.unit.block, no: x.unit.no, area: x.unit.area },
-    commercial ? { rent: x.unit.rent, currency: x.unit.currency } : { share: x.unit.share, aidat: x.unit.aidat, payer: x.unit.payer }))).select();
+    commercial ? Object.assign({ rent: x.unit.rent, currency: x.unit.currency, aidat: x.unit.aidat, due_day: x.unit.due_day },
+      x.unit.aidat_due_day ? { aidat_due_day: x.unit.aidat_due_day } : {}) : { share: x.unit.share, aidat: x.unit.aidat, payer: x.unit.payer }))).select();
   if (res.error) throw res.error;
   const made = res.data || [];
   const rows = ok.flatMap((x, i) => (made[i] ? x.people.map((p) => ({ org_id: oid, unit_id: made[i].id, role: p.role, name: p.name, phone: p.phone, email: p.email })) : []));

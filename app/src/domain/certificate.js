@@ -1,5 +1,5 @@
-/* Kira geçmişi belgesi: kiracı onaylı kira ödemelerinden belge üretir; belge herkese açık bir kodla doğrulanır
-   (anahtar.io/belge?kod=…). Sunucu kuralları: supabase/migrations/*_kira_gecmisi_belgesi.sql. */
+/* Anahtar Kullanıcı Özeti (eski adı kira geçmişi belgesi / kira karnesi): kiracı onaylı kira ödemelerinden özet üretir; bağlantısı
+   (anahtar.io/belge?kod=…) özeti gösterir. Resmi belge değildir, doğrulama yapılmaz. Sunucu: supabase/migrations/*_kira_gecmisi_belgesi.sql. */
 
 import { client } from './backend.js';
 import { CONFIG } from './config.js';

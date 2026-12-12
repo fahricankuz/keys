@@ -44,3 +44,12 @@ test('ticari: kira ve para birimi; mevcut birimle çakışma', () => {
   expect(r.items[0]).toMatchObject({ errors: [], unit: { rent: 2000, currency: 'USD' }, people: [{ role: 'kiraci', name: 'Moda A.Ş.', email: 'muhasebe@moda.com' }] });
   expect(r.items[1].errors.length).toBe(1);
 });
+
+test('ticari: kira ve ortak gider ödeme günü (1–31, "ayın son günü"), ortak gider tutarı; hatalı gün işaretlenir', () => {
+  const r = M.validateUnits([['Birim no', 'm²', 'Aylık kira', 'Ortak gider (₺)', 'Kira ödeme günü', 'Ortak gider ödeme günü'],
+    ['Z-1', '200', '50000', '4.000', '5', '10'], ['Z-2', '100', '30000', '', 'Ayın son günü', ''], ['Z-3', '100', '30000', '', '32', 'x'], ['Z-4', '90', '', '', 5, '']], true);
+  expect(r.items[0]).toMatchObject({ errors: [], unit: { aidat: 4000, due_day: 5, aidat_due_day: 10 } });
+  expect(r.items[1]).toMatchObject({ errors: [], unit: { aidat: null, due_day: 31, aidat_due_day: null } });
+  expect(r.items[2].errors.map((e) => e.msg)).toEqual(['Kira ödeme günü 1–31 ya da “ayın son günü” olmalı', 'Ortak gider ödeme günü 1–31 ya da “ayın son günü” olmalı']);
+  expect(r.items[3].unit.due_day).toBe(5);   // Excel'den sayı olarak gelen gün
+});

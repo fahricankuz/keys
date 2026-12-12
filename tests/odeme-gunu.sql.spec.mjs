@@ -106,9 +106,9 @@ test('mülk sahibi hatırlatması: ödeme günü 31 iken Nisanda kira günü 30 
   await q(`select public.daily_reminders('2026-04-30')`);
   expect((await q(`select title from public.notifications where user_id = $1`, [ID.T])).map((n) => n.title)).toContain('Bugün kira günü');
   await q(`delete from public.notifications`);
-  await q(`select public.daily_reminders('2026-05-01')`);   // Nisan kirası ödenmedi: ertesi gün gecikme
+  await q(`select public.daily_reminders('2026-05-05')`);   // Nisan kirası ödenmedi: 5 gün sonra gecikme
   expect((await q(`select title from public.notifications where user_id = $1`, [ID.T])).map((n) => n.title)).toContain('Kira gecikti');
-  expect((await q(`select body from public.notifications where user_id = $1 and title = 'Kira gecikti'`, [ID.T]))[0].body).toMatch(/^30\.04\.2026 vadeli kira 1 gündür/);
+  expect((await q(`select body from public.notifications where user_id = $1 and title = 'Kira gecikti'`, [ID.T]))[0].body).toMatch(/^30\.04\.2026 vadeli kira 5 gündür/);
   // Sözleşme bu ay başladıysa geçen ay için gecikme gitmez.
   await q(`delete from public.notifications`);
   await q(`update public.properties set start_date = '2026-05-01' where id = 'p1'`);

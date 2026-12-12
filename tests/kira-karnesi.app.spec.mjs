@@ -1,5 +1,5 @@
-// Kira karnesi (Aşama 4): mülk sahibi kiracılığı bitirince eski kiracı arşivinde karnesini görür (ödenen ay, zamanında oranı, ortalama
-// gecikme, depozito sonucu), doğrulama sayfası karneyi gösterir; mülk sahibi aynı arşivde karneyi görmez.
+// Anahtar Kullanıcı Özeti (eski kira karnesi, Aşama 4): mülk sahibi kiracılığı bitirince eski kiracı arşivinde dönemin özetini görür
+// (onaylı ödeme, zamanında sayısı, depozito sonucu, sabit uyarı; doğrulama kodu ve puan yok); bağlantı sayfası özeti gösterir; mülk sahibi görmez.
 import { test, expect } from '@playwright/test';
 import { serveDist, seed, PW, ensureDist, pickRole } from './app-helpers.mjs';
 import { watchErrors } from './helpers.mjs';
@@ -35,7 +35,7 @@ async function login(page, entry, email) {
   await pickRole(page);
 }
 
-test('kiracılık bitince eski kiracı karnesini görür ve doğrulanır; mülk sahibi karneyi görmez', async ({ page }) => {
+test('kiracılık bitince eski kiracı özetini görür, bağlantısı açılır; mülk sahibi özeti görmez', async ({ page }) => {
   await login(page, '/giris/mulk-sahibi', 'ev@ornek.com');
   await page.goto(url('/uygulama/mulk?pid=p1'));
   await page.getByRole('button', { name: 'Kiracılığı bitir' }).first().click();
@@ -45,20 +45,22 @@ test('kiracılık bitince eski kiracı karnesini görür ve doğrulanır; mülk 
   // Mülk sahibi aynı arşivi açar: karne kartı yok.
   await page.goto(url('/uygulama/arsiv?t=' + tid));
   await expect(page.getByText('Çıkış ve depozito')).toBeVisible({ timeout: 15000 });
-  await expect(page.getByText('Kira karnesi', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Anahtar Kullanıcı Özeti', { exact: true })).toHaveCount(0);
   // Eski kiracı.
   await login(page, '/giris/kiraci', 'kiraci@ornek.com');
   await page.goto(url('/uygulama/arsiv?t=' + tid));
-  await expect(page.getByText('Kira karnesi', { exact: true })).toBeVisible({ timeout: 15000 });
-  await expect(page.getByText('%67')).toBeVisible();                                   // 3 ödemenin 2'si zamanında
-  await expect(page.getByText('5 gün', { exact: true })).toBeVisible();                // ortalama gecikme
+  await expect(page.getByText('Anahtar Kullanıcı Özeti', { exact: true })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('2/3', { exact: true })).toBeVisible();                  // 3 ödemenin 2'si zamanında (puan ya da oran yok)
+  await expect(page.getByText(/Doğrulama kodu/)).toHaveCount(0);
   await expect(page.getByText(/₺60\.000 alındı · ₺58\.000 iade edildi · ₺2\.000 kesinti/).first()).toBeVisible();
-  await expect(page.getByText(/Mülk sahibinin yorumu yer almaz/).first()).toBeVisible();
+  await expect(page.getByText(/resmi belge değildir ve anahtar tarafından doğrulanmaz/).first()).toBeVisible();
   const cert = (await db(page)).tables.rent_certificates.find((r) => r.kind === 'karne');
   expect(cert).toMatchObject({ tenancy_id: tid, data: { months: 3, on_time: 2, on_time_rate: 67, late: 1, avg_delay: 5 } });
-  // Herkese açık doğrulama sayfası karneyi gösterir.
+  // Bağlantı sayfası (eski /belge?kod= bağlantısı) yalnız özeti gösterir.
   await page.goto(url('/belge?kod=' + cert.code));
-  await expect(page.getByText('KİRA KARNESİ')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('Anahtar Kullanıcı Özeti')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText(/resmi belge değildir/)).toBeVisible();
+  await expect(page.getByText(/Doğrulandı|Doğrulama kodu/)).toHaveCount(0);
   await expect(page.getByText('5 gün geç')).toBeVisible();
   await expect(page.getByText(/Kiralama dönemi: 1 Eylül 2026 – 20 Kasım 2026/)).toBeVisible();
 });

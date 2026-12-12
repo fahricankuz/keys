@@ -1,10 +1,10 @@
-/* Kira geçmişi belgesinin herkese açık doğrulama sayfası: anahtar.io/belge?kod=… — belgeyi gösterir, web'de yazdırılır
-   (tarayıcının "PDF olarak kaydet" seçeneğiyle PDF'e dönüşür). Kod yanlışsa "doğrulanamadı" yazar. */
+/* Anahtar Kullanıcı Özeti bağlantısı: anahtar.io/belge?kod=… — kiracının paylaştığı özeti gösterir, web'de yazdırılır (tarayıcının
+   "PDF olarak kaydet" seçeneğiyle). Resmi belge değildir, doğrulama yapılmaz; eski "kira geçmişi belgesi" ve "kira karnesi" bağlantıları da
+   yalnız özeti açar. Kod yanlışsa "bulunamadı" yazar. */
 import { useEffect, useState } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { t } from '../domain/i18n';
-import { CONFIG } from '../domain/config';
 import { verifyCertificate } from '../domain/certificate';
 import { Button, Text } from '../ui/kit';
 import { Wordmark } from '../ui/Wordmark';
@@ -36,18 +36,12 @@ export default function Belge() {
           {state === 'wait' ? <View style={{ alignItems: 'center', paddingVertical: 30 }}><Loader size={64} /></View> : null}
           {state === 'bad' ? (
             <View style={{ gap: 6 }}>
-              <Text v="h2">{t('Belge doğrulanamadı')}</Text>
-              <Text v="small" muted>{t('Kod yanlış ya da belge bulunamadı. Kodu belgedeki gibi (10 karakter) yazdığından emin ol.')}</Text>
+              <Text v="h2">{t('Özet bulunamadı')}</Text>
+              <Text v="small" muted>{t('Bağlantı yanlış ya da özet artık yok. Bağlantıyı paylaşan kişiden yenisini iste.')}</Text>
             </View>
           ) : null}
           {state === 'ok' && d ? (
-            <>
-              <View style={{ alignSelf: 'flex-start', backgroundColor: c.okBg, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 5 }}>
-                <Text v="small" color={c.okInk} style={{ fontWeight: '700' }}>{t('Doğrulandı · anahtar kayıtlarıyla aynı')}</Text>
-              </View>
-              <CertificateBody d={d} />
-              <Text v="small" muted>{t('Doğrulama kodu {code} · {url}', { code: d.code, url: CONFIG.publicUrl.replace(/^https?:\/\//, '').replace(/\/$/, '') + '/belge?kod=' + d.code })}</Text>
-            </>
+            <CertificateBody d={d} />
           ) : null}
         </View>
         {state === 'ok' && Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.print === 'function'

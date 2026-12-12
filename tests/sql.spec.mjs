@@ -232,7 +232,7 @@ test('hatırlatmalar: kira günü ve gecikmede iki tarafa; ayardan kapatılan t�
   expect((await notes(T2)).map(n => n.title)).toContain('Bugün kira günü');
   // Gecikme: iki tarafa. Kiracı gecikme bildirimini kapattıysa ona gitmez, mülk sahibine yine gider.
   await q(`update public.profiles set settings = settings || '{"lateNotice":false}' where id = $1`, [T2]);
-  await q(`select public.daily_reminders($1::date)`, [d(due_day + 1)]);
+  await q(`select public.daily_reminders($1::date)`, [d(due_day + 5)]);   // gecikme 5 gün sonra
   expect((await notes(T2)).some(n => n.title === 'Kira gecikti')).toBe(false);
   expect((await notes(L)).some(n => /: kira gecikti$/.test(n.title))).toBe(true);
   expect((await notes(T1)).some(n => n.title === 'Kira gecikti')).toBe(true);

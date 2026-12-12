@@ -91,22 +91,22 @@ test('duyuru: tür rozeti, selam, metin, düğme bağlantısı ve alıcıya öze
   expect(en.html).not.toContain('Rapora git');
 });
 
-test('kira_karnesi: dönem, ödenen ay, zamanında oranı, gecikme, depozito sonucu, doğrulama bağlantısı; ev sahibi yorumu yok; İngilizce', () => {
-  const data = { name: 'Mehmet Kiracı', property: 'Moda <b>Dairesi</b>', code: 'AB12CD34EF', started_on: '2025-01-01', ended_on: '2025-06-30', months: 4,
+test('kira_karnesi (Anahtar Kullanıcı Özeti): dönem, onaylı ödeme, zamanında sayısı, depozito, bağlantı, sabit uyarı; puan ve doğrulama kodu yok; İngilizce', () => {
+  const data = { name: 'Mehmet Kiracı', property: 'Moda <b>Dairesi</b>', code: 'AB12CD34EF', started_on: '2025-01-01', ended_on: '2025-06-30', months: 4, on_time: 2,
     on_time_rate: 50, avg_delay: 6, deposit: { status: 'kesinti', taken: 60000, refunded: 58000, deducted: 2000 } };
   const m = renderOutbox({ kind: 'kira_karnesi', data }, app);
-  expect(m.subject).toBe('Kira karnen hazır · Moda <b>Dairesi</b>');
-  for (const s of ['Merhaba Mehmet,', 'Moda &lt;b&gt;Dairesi&lt;/b&gt; kiracılığın sona erdi', '01.01.2025 – 30.06.2025', '%50', '6 gün', '₺58.000 iade edildi, ₺2.000 kesinti', 'AB12CD34EF',
-    'https://anahtar.io/belge?kod=AB12CD34EF', 'ev sahibinin yorumu yer almaz']) expect(m.html, s).toContain(s);
+  expect(m.subject).toBe('Anahtar Kullanıcı Özetin hazır · Moda <b>Dairesi</b>');
+  for (const s of ['Merhaba Mehmet,', 'Moda &lt;b&gt;Dairesi&lt;/b&gt; kiracılığın sona erdi', '01.01.2025 – 30.06.2025', '2/4', '₺58.000 iade edildi, ₺2.000 kesinti',
+    'https://anahtar.io/belge?kod=AB12CD34EF', 'resmi belge değildir ve anahtar tarafından doğrulanmaz']) expect(m.html, s).toContain(s);
+  for (const s of ['%50', '6 gün', 'Doğrulama kodu', 'Ortalama gecikme']) expect(m.html, s).not.toContain(s);
   expect(m.html).not.toContain('<b>Dairesi');
-  expect(m.text).toContain('Karneyi aç: https://anahtar.io/belge?kod=AB12CD34EF');
-  // Gecikme yoksa satır gizlenir; iade kaydı yoksa ve depozito alınmadıysa açık yazar.
-  const z = renderOutbox({ kind: 'kira_karnesi', data: { ...data, avg_delay: null, deposit: { status: 'kayit_yok' } } }, app);
-  expect(z.html).not.toContain('Ortalama gecikme'); expect(z.html).toContain('İade kaydı yok');
+  expect(m.text).toContain('Özeti aç: https://anahtar.io/belge?kod=AB12CD34EF');
+  expect(renderOutbox({ kind: 'kira_karnesi', data: { ...data, deposit: { status: 'kayit_yok' } } }, app).html).toContain('İade kaydı yok');
   expect(renderOutbox({ kind: 'kira_karnesi', data: { ...data, deposit: { status: 'yok' } } }, app).html).toContain('Depozito alınmamış');
   const en = renderOutbox({ kind: 'kira_karnesi', lang: 'en', data }, app);
-  expect(en.subject).toBe('Your rent record is ready · Moda <b>Dairesi</b>');
-  for (const s of ['Hi Mehmet,', '50%', '6 days', 'Open the record', 'no comments from the landlord']) expect(en.html, s).toContain(s);
+  expect(en.subject).toBe('Your Anahtar User Summary is ready · Moda <b>Dairesi</b>');
+  for (const s of ['Hi Mehmet,', '2/4', 'Open summary', 'not an official document']) expect(en.html, s).toContain(s);
+  expect(en.html).not.toContain('50%');
   // Kod adrese güvenli yazılır.
   expect(renderOutbox({ kind: 'kira_karnesi', data: { ...data, code: 'AB"><x' } }, app).html).toContain('belge?kod=ABx');
 });
