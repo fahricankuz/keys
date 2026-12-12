@@ -562,7 +562,7 @@ test('müşteri sağlığı: mülk eklemeyen hesap listede; temas notu kaydedili
   await expect(page.getByText(/^\d.*: Aradım, hafta sonu mülk ekleyecek\.$/)).toBeVisible();
 });
 
-test('kira geçmişi belgesi: kiracı oluşturur; doğrulama sayfası oturumsuz açılır; yanlış kod doğrulanmaz', async ({ page }) => {
+test('Anahtar Kullanıcı Özeti: kiracı oluşturur; bağlantı oturumsuz açılır, doğrulama ibaresi yok; yanlış kod bulunamaz', async ({ page }) => {
   const m = (n) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - n); return d.toISOString().slice(0, 7); };
   await page.goto(url('/giris'));
   await page.evaluate((months) => {
@@ -574,17 +574,18 @@ test('kira geçmişi belgesi: kiracı oluşturur; doğrulama sayfası oturumsuz 
   await login(page, 'kiraci@ornek.com');
   await expect(page.getByText('Moda Dairesi').first()).toBeVisible();
   await page.goto(url('/uygulama/belgeler'));
-  await expect(page.getByText('Kira geçmişi belgesi')).toBeVisible();
-  await page.getByRole('button', { name: 'Belge oluştur' }).click();
-  await expect(page.getByText(/^Belge hazır · doğrulama kodu [0-9A-F]{10}$/)).toBeVisible();
+  await expect(page.getByText('Anahtar Kullanıcı Özeti', { exact: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Özet oluştur' }).click();
+  await expect(page.getByText('Özet hazır', { exact: true })).toBeVisible();
   await expect(page.getByText('2 onaylı ödeme, 1 tanesi zamanında.')).toBeVisible();
   const code = (await db(page)).tables.rent_certificates[0].code;
 
   await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('__fakedb')); d.session = null; localStorage.setItem('__fakedb', JSON.stringify(d)); });
   await page.goto(url('/belge?kod=' + code.toLowerCase()));
-  await expect(page.getByText('Doğrulandı · anahtar kayıtlarıyla aynı')).toBeVisible();
+  await expect(page.getByText(/resmi belge değildir ve anahtar tarafından doğrulanmaz/)).toBeVisible();
+  await expect(page.getByText(/Doğrulandı|Doğrulama kodu/)).toHaveCount(0);
   await expect(page.getByText('Mehmet Kiracı')).toBeVisible();
   await expect(page.getByText('2/2').or(page.getByText('1/2'))).toBeVisible();
   await page.goto(url('/belge?kod=YANLIS1234'));
-  await expect(page.getByText('Belge doğrulanamadı')).toBeVisible();
+  await expect(page.getByText('Özet bulunamadı')).toBeVisible();
 });

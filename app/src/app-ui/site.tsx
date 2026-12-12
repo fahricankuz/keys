@@ -12,15 +12,16 @@ import { buildSiteReportPdf } from '../domain/site-report-pdf';
 import { myOrgs, orgCan, hasModule, sectorSections, PORTFOLIO_SECTORS } from '../domain/org';
 import {
   KINDS, MODES, kindLabel, unitLabel, distribute, unpaidOf, lateFee, loadSiteAdmin, saveUnit, deleteUnit, parseUnits, importUnits,
-  saveResident, deleteResident, createCharges, deleteCharge, decideCharge, markPaid, addExpense, deleteExpense, announce, deleteAnnouncement,
+  saveResident, deleteResident, createCharges, editCharge, deleteCharge, decideCharge, markPaid, addExpense, deleteExpense, announce, deleteAnnouncement,
   answerRequest, mySiteUnits, loadMySite, payCharge, openSiteRequest, loadUnitCharges, budgetTotal, budgetAidat, saveBudget,
   applyBudgetAidat, loadBudgets, siteReport, unitPays, payerText, depositKindLabel, cashbook, saveCash, SITE_EXPENSE_CATS, saveRecurring, setRecurringActive, deleteRecurring, setCashSharing, loadCashSummary, isCommercial, ciroCharge, overdue, occupancy, ciroDiff, reportTurnover, loadTurnovers, decideTurnover,
   dueIncreases, applyIncrease, rentCharge, nextAuto, saveAuto, cardReady, cardTotal, uploadSiteDoc, deleteSiteDoc, loadSiteDocs, loadOrgBank, saveOrgBank
 } from '../domain/site';
 import { loadRates } from '../domain/cpi';
 import { terms, sectorOf } from '../domain/org';
-import { percent, tl, monthYear, fmtFull, parse, mkey, iso, okDueDay, dueDayText } from '../domain/util';
+import { percent, tl, monthYear, fmtFull, parse, mkey, iso, okDueDay, dueDayText, dueIso } from '../domain/util';
 import { DueDayField } from './due-day';
+import { SiteSummaryCard } from './certificate';
 import { Button, Chip, Field, PressScale, Text } from '../ui/kit';
 import { Loader } from '../ui/Loader';
 import { fonts, radius, useColors } from '../ui/theme';
@@ -87,6 +88,7 @@ function ChargeRow({ x, unit, can, reload, row, first }: { x: any; unit: any; ca
   const [err, setErr] = useState<string | null>(null);
   const [opened, setOpened] = useState(!row || x.status === 'review');
   const [askDel, setAskDel] = useState(false);
+  const [edit, setEdit] = useState<{ amount: string; due: string } | null>(null);
   const act = async (fn: () => Promise<any>) => { setErr(null); try { await fn(); reload(); } catch (e) { setErr(humanError(e)); } };
   const open = () => { openFile('sb:' + x.receipt_path, x.receipt_name || t('dekont')); };   // web: yeni sekme; telefon: cihaza indirilip açılır (tarayıcı ve sunucu adresi görünmez)
   const head = unit ? unitLabel(unit) + ' · ' + kindLabel(x.kind, x.title) : kindLabel(x.kind, x.title);
@@ -100,6 +102,7 @@ function ChargeRow({ x, unit, can, reload, row, first }: { x: any; unit: any; ca
     can('payments.approve') && x.status === 'review' ? <Button key="a" title={t('Onayla')} onPress={() => act(() => decideCharge(x, true))} /> : null,
     can('payments.approve') && x.status === 'review' ? <Button key="r" kind="ghost" title={t('Reddet')} onPress={() => setWhy(why == null ? '' : null)} /> : null,
     can('payments.approve') && ['open', 'partial', 'rejected'].includes(x.status) ? <Button key="p" kind="ghost" title={t('Ödendi işaretle')} onPress={() => act(() => markPaid(x, x.amount))} /> : null,
+    can('charges.manage') && x.status === 'open' && !edit ? <LinkBtn key="e" label={t('Düzenle')} onPress={() => setEdit({ amount: String(x.amount).replace('.', ','), due: x.due_on || '' })} /> : null,
     can('charges.manage') && x.status === 'open' ? (askDel
       ? <Row key="s" gap={8} wrap><Muted>{t('Bu ödeme kaydı silinsin mi?')}</Muted>
           <LinkBtn danger label={t('Evet, sil')} onPress={() => { setAskDel(false); act(() => deleteCharge(x.id)); }} />
@@ -110,6 +113,19 @@ function ChargeRow({ x, unit, can, reload, row, first }: { x: any; unit: any; ca
     <>
       {x.reject_reason ? <Text v="small" color={c.badInk}>{x.reject_reason}</Text> : null}
       {actions.length ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>{actions}</View> : null}
+      {edit ? (
+        <Stack gap={8}>
+          <Row gap={10} wrap align="flex-end">
+            <View style={{ flexGrow: 1, flexBasis: 160 }}><MoneyField label={t('Tutar (₺)')} value={edit.amount} onChange={(v) => setEdit({ ...edit, amount: v })} /></View>
+            <View style={{ flexGrow: 1, flexBasis: 160 }}><DateInput label={t('Son ödeme tarihi')} value={edit.due} onChange={(v) => setEdit({ ...edit, due: v })} optional /></View>
+          </Row>
+          <Row gap={8} wrap>
+            <Button title={t('Kaydet')} disabled={!(Number(edit.amount.replace(',', '.')) > 0)}
+              onPress={() => act(async () => { await editCharge(x, { amount: Number(edit.amount.replace(',', '.')), due: edit.due }); setEdit(null); })} />
+            <Button kind="quiet" title={t('Vazgeç')} onPress={() => setEdit(null)} />
+          </Row>
+        </Stack>
+      ) : null}
       {why != null ? (
         <Row gap={10} wrap align="flex-end">
           <View style={{ flexGrow: 1, flexBasis: 220 }}><Field label={t('Red gerekçesi')} value={why} onChangeText={setWhy} maxLength={200} /></View>
@@ -130,7 +146,7 @@ function ChargeRow({ x, unit, can, reload, row, first }: { x: any; unit: any; ca
         <StatusChip st={stOf(x)} />
         <Text v="body" color={c.muted} style={{ transform: [{ rotate: opened ? '90deg' : '0deg' }] }}>›</Text>
       </PressScale>
-      {opened && (actions.length || x.reject_reason || err) ? <View style={{ paddingHorizontal: 16, paddingBottom: 12, gap: 8, backgroundColor: c.surface2 }}>{body}</View> : null}
+      {opened && (actions.length || x.reject_reason || err || edit) ? <View style={{ paddingHorizontal: 16, paddingBottom: 12, gap: 8, backgroundColor: c.surface2 }}>{body}</View> : null}
     </View>
   );
   return (
@@ -236,12 +252,12 @@ function AutoAidat({ d, oid, can, reload }: { d: any; oid: string; can: (p: stri
           <Muted>{commercial
             ? (a?.enabled
               ? (rentDay
-                ? t('Kiracısı olan ve sözleşmesi süren her birimin kirası ve ortak gideri her ayın 1’inde kendiliğinden yazılır. Kira: {rent}. Ortak gider: {common}. Sözleşmesinde başka gün olan birim kendi gününü kullanır.',
+                ? t('Kiracısı olan ve sözleşmesi süren her birimin kirası ve ortak gideri bir önceki ayın 25’inde kendiliğinden yazılır. Kira: {rent}. Ortak gider: {common}. Sözleşmesinde başka gün olan birim kendi gününü kullanır.',
                   { rent: dueDayText(rentDay, true), common: dueDayText(commonDay, true) })
-                : t('Kiracısı olan ve sözleşmesi süren her birimin kirası ve ortak gideri her ayın 1’inde kendiliğinden yazılır; vade, sözleşmedeki ödeme günü.'))
+                : t('Kiracısı olan ve sözleşmesi süren her birimin kirası ve ortak gideri bir önceki ayın 25’inde kendiliğinden yazılır; vade, sözleşmedeki ödeme günü.'))
               : t('Otomatik kira kapalı. Açarsan kiracısı olan ve sözleşmesi süren her birimin kirası ve ortak gideri her ay kendiliğinden yazılır.'))
             : a?.enabled
-              ? t('Her dairenin aylık aidatı her ay kendiliğinden yazılır; son ödeme: {due}.', { due: dueDayText(a.due_day, true) })
+              ? t('Her dairenin aylık aidatı bir önceki ayın 25’inde kendiliğinden yazılır; son ödeme: {due}.', { due: dueDayText(a.due_day, true) })
               : t('Otomatik aidat kapalı. Açarsan her dairenin aylık aidatı her ay kendiliğinden yazılır.')}</Muted>
         </View>
         {manage && !open ? <Button kind={a?.enabled ? 'ghost' : 'primary'} title={a?.enabled ? t('Değiştir') : commercial ? t('Otomatik kirayı aç') : t('Otomatik aidatı aç')} onPress={() => setOpen(true)} /> : null}
@@ -251,8 +267,8 @@ function AutoAidat({ d, oid, can, reload }: { d: any; oid: string; can: (p: stri
       ) : null}
       {a?.enabled && next ? (
         <View style={{ backgroundColor: c.surface2, borderRadius: radius.md, padding: 12, gap: 2 }}>
-          <Text v="small" style={{ fontFamily: fonts.bodyBold }}>{commercial ? t('Sonraki kira: {month}', { month: monthYear(String(next.date).slice(0, 7)) })
-            : t('Sonraki aidat: {month} · son ödeme {due}', { month: monthYear(String(next.date).slice(0, 7)), due: day(next.due) })}</Text>
+          <Text v="small" style={{ fontFamily: fonts.bodyBold }}>{commercial ? t('Sonraki kira: {month}', { month: monthYear(next.month) })
+            : t('Sonraki aidat: {month} · son ödeme {due}', { month: monthYear(next.month), due: day(next.due) })}</Text>
           <Muted>{commercial
             ? (units.length ? t('{n} birimde kira tanımlı; dövizli kira o günün TCMB satış kuruyla TL’ye çevrilir, KDV ve stopaj sözleşmeye göre.', { n: units.length }) : t('Birimlerde kira tanımlı değil.'))
             : units.length ? t('{n} daire · toplam {sum}', { n: units.length, sum: tl(total) }) : t('Dairelerde aylık aidat tanımlı değil; tutarları Daireler ekranından gir.')}</Muted>
@@ -261,12 +277,12 @@ function AutoAidat({ d, oid, can, reload }: { d: any; oid: string; can: (p: stri
       ) : null}
       {open ? (
         <Stack gap={10}>
-          {commercial && !days ? <Muted>{t('Kiracısı olan ve sözleşmesi süren her birimin kirası ve ortak gideri her ayın 1’inde kendiliğinden yazılır; vade, sözleşmedeki ödeme günü.')}</Muted> : commercial ? <>
+          {commercial && !days ? <Muted>{t('Kiracısı olan ve sözleşmesi süren her birimin kirası ve ortak gideri bir önceki ayın 25’inde kendiliğinden yazılır; vade, sözleşmedeki ödeme günü.')}</Muted> : commercial ? <>
             <Row gap={12} wrap align="flex-start">
               <View style={{ flexGrow: 1, flexBasis: 200, maxWidth: 280 }}><DueDayField label={t('Kira ödeme günü')} value={rent} onChange={setRent} placeholder="5" /></View>
               <View style={{ flexGrow: 1, flexBasis: 200, maxWidth: 280 }}><DueDayField label={t('Ortak gider (aidat) ödeme günü')} value={due} onChange={setDue} fallback={okDueDay(rent) ? Number(rent) : null} placeholder={rent || '5'} /></View>
             </Row>
-            <Muted>{t('Tüm birimler bu günleri kullanır; farklı gün isteyen birim için sözleşmesinde ayrı gün gir. Tutar her birimin sözleşmesindeki kira ve ortak gider avansıdır. Ciro farkı onaydan sonra ayrıca yazılır. Aynı ay elle oluşturulmuş kayıt varsa ikinci kez yazılmaz.')}</Muted>
+            <Muted>{t('Tüm birimler bu günleri kullanır; farklı gün isteyen birim için sözleşmesinde ayrı gün gir. Tutar her birimin sözleşmesindeki kira ve ortak gider avansıdır. Ciro farkı onaydan sonra ayrıca yazılır. Aynı ay elle oluşturulmuş kayıt varsa ikinci kez yazılmaz. Sözleşme ay ortasında başlar ya da biterse o ayın tutarı gün oranında yazılır; kaydın tutarını listede Düzenle ile değiştirebilirsin.')}</Muted>
           </> : <>
           <View style={{ maxWidth: 280 }}><DueDayField label={t('Son ödeme günü')} value={due} onChange={setDue} /></View>
           <Muted>{t('Tutar her dairenin kendi aylık aidatıdır (Daireler ekranı). Yakıt, demirbaş gibi tek seferlik toplamaları aşağıdaki Ek ödeme iste ile istersin.')}</Muted>
@@ -300,6 +316,11 @@ function Charges({ d, oid, can, reload, seed }: { d: any; oid: string; can: (p: 
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [view, setView] = useState(thisMonth());
+  // Konutta ek ödemenin son ödeme tarihi: varsayılan sitenin aidat günü (seçilen ayda), elle değiştirilebilir.
+  const dueFor = (m: string) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(m) && d.auto?.due_day ? dueIso(m, Number(d.auto.due_day)) : '');
+  const [due, setDue] = useState(dueFor(seed?.month || thisMonth()));
+  const [dueTouched, setDueTouched] = useState(false);
+  const changeMonth = (m: string) => { setMonth(m); if (!dueTouched) setDue(dueFor(m)); };
   const fxNum = { USD: Number(fx.USD.replace(',', '.')) || 0, EUR: Number(fx.EUR.replace(',', '.')) || 0 };
   // Döviz kirası olan birimler: tahakkuk için kur girilmeli (birim kirası × kur).
   const curs = mode === 'rent' ? [...new Set(d.units.filter((u: any) => Number(u.rent) > 0 && u.currency && u.currency !== 'TRY').map((u: any) => u.currency))] as string[] : [];
@@ -323,7 +344,7 @@ function Charges({ d, oid, can, reload, seed }: { d: any; oid: string; can: (p: 
   const submit = async () => {
     setErr(null); setMsg(null); setBusy(true);
     try {
-      const n = await createCharges(oid, { month, kind, title: title.trim(), mode, value: Number(String(value).replace(',', '.')) || 0, units: d.units, existing: d.charges, fx: fxNum, auto: d.auto });
+      const n = await createCharges(oid, { month, kind, title: title.trim(), mode, value: Number(String(value).replace(',', '.')) || 0, units: d.units, existing: d.charges, fx: fxNum, auto: d.auto, due: !commercial && due ? due : null });
       setMsg(n ? (commercial ? t('{n} birime eklendi.', { n }) : t('{n} daireye eklendi.', { n }))
         : commercial ? t('Bu ay ve tür için tüm birimlerde zaten var.') : t('Bu ay ve tür için tüm dairelerde zaten var.'));
       // Aynı ödeme ikinci kez istenmesin: tutar ve başlık temizlenir.
@@ -353,7 +374,8 @@ function Charges({ d, oid, can, reload, seed }: { d: any; oid: string; can: (p: 
           <Row between><H2>{commercial ? t('Kira ve ortak gider oluştur') : t('Ek ödeme iste')}</H2>{!commercial ? <Button kind="quiet" title={t('Kapat')} onPress={() => setExtra(false)} /> : null}</Row>
           {!commercial ? <Muted>{t('Seçtiğin ay için dairelere tek seferlik ödeme yazılır; sakinler bildirim alır.')}</Muted> : null}
           <Row gap={10} wrap align="flex-end">
-            <View style={{ flexGrow: 1, flexBasis: 140 }}><Field label={t('Ay (YYYY-AA)')} value={month} onChangeText={setMonth} maxLength={7} /></View>
+            <View style={{ flexGrow: 1, flexBasis: 140 }}><Field label={t('Ay (YYYY-AA)')} value={month} onChangeText={changeMonth} maxLength={7} /></View>
+            {!commercial ? <View style={{ flexGrow: 1, flexBasis: 160 }}><DateInput label={t('Son ödeme tarihi')} value={due} onChange={(v) => { setDue(v); setDueTouched(true); }} optional /></View> : null}
             {kind === 'ozel' ? <View style={{ flexGrow: 2, flexBasis: 200 }}><Field label={t('Başlık')} value={title} onChangeText={setTitle} maxLength={120} placeholder={t('ör. Çatı onarımı')} /></View> : null}
           </Row>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{KINDS(d.sector).filter((k) => (k.key !== 'aidat' || ((d.modules || []).includes('aidat') && !autoOn)) && (k.key !== 'ortak_gider' || (d.modules || []).includes('ortak_gider'))).map((k) => <Pill key={k.key} label={k.label} on={kind === k.key} onPress={() => { setKind(k.key); if (commercial) setMode(k.key === 'kira' ? 'rent' : k.key === 'ortak_gider' ? 'unit' : 'area');
@@ -1193,6 +1215,7 @@ export function ResidentSiteScreen({ part = 'all' }: { part?: ResidentPart }) {
               : <Muted>{part === 'home' && all.length ? t('Bekleyen ödemen yok.') : t('Ödeme kaydı yok.')}</Muted>}
             {part === 'home' && all.length ? <Button kind="ghost" title={t('Tüm ödemeler')} onPress={() => router.push('/uygulama/odemeler' as any)} /> : null}
             {show('pay') && isCommercial(u.sector) && Number(u.turnover_rate) > 0 && u.role === 'kiraci' ? <TurnoverBox u={u} /> : null}
+            {show('pay') && d && isCommercial(u.sector) && u.role === 'kiraci' ? <SiteSummaryCard u={u} charges={d.charges} /> : null}
           </Card>
         );
       }) : null}
