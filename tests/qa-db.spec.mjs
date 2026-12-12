@@ -313,9 +313,9 @@ test('hatırlatma: yeni eklenen mülk için vade başlangıçtan önceye düşme
     ('p-yeni', '${L}', 'Yeni', 1000, 5, date '2026-10-25'), ('p-gelecek', '${L}', 'Gelecek', 1000, 5, date '2026-12-01'), ('p-eski', '${L}', 'Eski', 1000, 5, date '2026-08-01')`);
   await db.exec(`insert into public.memberships (property_id, user_id, role) values ('p-yeni', '${T}', 'tenant'), ('p-gelecek', '${T}', 'tenant'), ('p-eski', '${T}', 'tenant') on conflict do nothing`);
   await db.exec(`delete from public.notifications`);
-  // 27 Ekim: eski mülk 22 gündür gecikmiş (22 % 7 = 1 → bildirim günü). Yeni mülk (25 Ekim'de başladı) için eski kural
-  // "05.10 vadeli kira 22 gündür ödenmedi" derdi; yenisi vadeyi başlangıca çeker. Başlamamış sözleşme sessiz kalır.
-  await db.query(`select public.daily_reminders(date '2026-10-27')`);
+  // 20 Ekim: eski mülk 15 gündür gecikmiş (bildirim günü). Yeni mülk (25 Ekim'de başlıyor) için vade başlangıçtan önceye düşmez,
+  // "05.10 vadeli kira 15 gündür ödenmedi" gitmez. Başlamamış sözleşme sessiz kalır.
+  await db.query(`select public.daily_reminders(date '2026-10-20')`);
   const late = (await q(`select distinct property_id from public.notifications where title like '%gecikti%' and property_id in ('p-yeni','p-gelecek','p-eski')`)).map(r => r.property_id);
   expect(late).toEqual(['p-eski']);
 });

@@ -61,13 +61,13 @@ test('otomatik aidat: yalnız yönetim ayarlar; günü gelince aidatı olan dair
     on conflict (org_id) do update set enabled = true, run_day = 5, due_day = 3, start_month = '2026-11', last_month = null`, [org]);
   expect(await tryCall(db, `select public.site_auto_run('2026-11-05')`)).toMatch(/permission denied/);
   await as(null);
-  expect((await q(`select public.site_auto_run('2026-10-20') n`))[0].n).toBe(0);    // başlangıç ayından önce
-  expect((await q(`select public.site_auto_run('2026-11-04') n`))[0].n).toBe(0);    // günü gelmedi
-  expect((await q(`select public.site_auto_run('2026-11-05') n`))[0].n).toBe(2);    // aidatı olan iki daire (A1, villa)
+  expect((await q(`select public.site_auto_run('2026-10-20') n`))[0].n).toBe(0);    // başlangıç ayından önce (hedef Ekim)
+  expect((await q(`select public.site_auto_run('2026-10-24') n`))[0].n).toBe(0);    // Kasım kaydı 25 Ekim'de yazılır
+  expect((await q(`select public.site_auto_run('2026-10-25') n`))[0].n).toBe(2);    // aidatı olan iki daire (A1, villa)
   expect((await q(`select public.site_auto_run('2026-11-06') n`))[0].n).toBe(0);    // aynı ay ikinci kez yok
   const rows = await q(`select unit_id, amount::float a, due_on::text d from public.site_charges where org_id = $1 and month = '2026-11' order by a`, [org]);
-  expect(rows).toEqual([{ unit_id: u1, a: 1500, d: '2026-12-03' }, { unit_id: villa, a: 4000, d: '2026-12-03' }]);  // vade günü tahakkuk gününden önce: sonraki ay
-  expect((await q(`select public.site_auto_run('2026-12-28') n`))[0].n).toBe(2);    // kaçırılan gün sonradan yakalanır
+  expect(rows).toEqual([{ unit_id: u1, a: 1500, d: '2026-11-03' }, { unit_id: villa, a: 4000, d: '2026-11-03' }]);  // vade ayın 3'ü: kayıt önceden var
+  expect((await q(`select public.site_auto_run('2026-11-27') n`))[0].n).toBe(2);    // 25'i kaçarsa sonraki gün yakalanır (Aralık)
   await as(M);
   await q(`update public.site_auto set enabled = false where org_id = $1`, [org]);
   await as(null);
