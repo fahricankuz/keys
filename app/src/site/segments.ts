@@ -7,11 +7,12 @@ export type Segment = {
   title: [string, string, string];          // başlık: önce, vurgulanan sözcük (Tuğla), sonra
   lead: string; plan: 'tek' | 'bes' | 'kurumsal' | 'kiraci'; role?: string;
   pains: [string, string][]; has: string[]; custom?: string[];
+  video?: 'kira-yonetimi' | 'site-yonetimi';   // /video/<ad>.mp4 (app/public/video)
 };
 
 export const segments = (): Segment[] => [
   // Bireysel mülk sahibi tek seçenek: Başlangıç ve Profesyonel paketleri ikisi de 1-9 mülk içindir (fiyat mülk başına).
-  { slug: 'mulk-sahibi', name: t('Mülk sahibi'), sub: t('1-9 mülk'), icon: 'home', tone: 'peach', plan: 'tek',
+  { slug: 'mulk-sahibi', name: t('Mülk sahibi'), sub: t('1-9 mülk'), icon: 'home', tone: 'peach', plan: 'tek', video: 'kira-yonetimi',
     title: [t('Mülklerinin kirasını'), t('tek'), t('ekrandan yönet.')],
     lead: t('Kira, dekont, arıza ve sözleşme tarihleri kiracınla aynı ekranda; tahsilat, gider ve net getiri bir arada. Hatırlatmalar kendiliğinden gider.'),
     pains: [[t('Dekont peşinde koşmak'), t('Kira yattı mı, eksik mi diye her ay mesajlaşmak.')],
@@ -20,7 +21,7 @@ export const segments = (): Segment[] => [
     has: [t('Ödeme ve dekont takibi, kısmi ödeme'), t('Arıza ve tadilat talepleri, mesajlaşma'), t('Belge arşivi, giriş ve çıkış tutanağı'),
           t('Kira, DASK ve sözleşme hatırlatmaları'), t('Yasal kira artışı hesabı'), t('Gider defteri ve mülk başına net getiri'),
           t('Ekip üyeleri: emlakçı, muhasebeci, personel'), t('Excel / CSV ile toplu mülk aktarma')] },
-  { slug: 'kiraci', name: t('Kiracı'), sub: t('her zaman ücretsiz'), icon: 'key', tone: 'sage', plan: 'kiraci',
+  { slug: 'kiraci', name: t('Kiracı'), sub: t('her zaman ücretsiz'), icon: 'key', tone: 'sage', plan: 'kiraci', video: 'kira-yonetimi',
     title: [t('Kiranı'), t('kolayca'), t('öde, kayıt altında tut.')],
     lead: t('Dekontunu yükle, arızayı fotoğrafla bildir, sözleşmen ve belgelerin hep yanında olsun. Kiracı hesabı ücretsizdir.'),
     pains: [[t('Ödemenin kanıtı'), t('Hangi ay ne ödendiği sonradan tartışma konusu oluyor.')],
@@ -35,7 +36,7 @@ export const segments = (): Segment[] => [
             [t('Ekip içi düzen'), t('Danışmanların hangi mülkte ne yaptığını görmek zor.')]],
     has: [t('Sınırsız mülk ve ekip üyesi, rol bazlı yetki'), t('Excel ile toplu mülk ve kiracı aktarımı'), t('Aylık ve yıllık portföy raporu e-postası'), t('Kiracıyla ortak dekont, talep ve belge akışı'), t('İşlem kaydı')],
     custom: [t('Komisyon ve hizmet bedeli kalemleri'), t('Mülk sahibi başına ayrı rapor ve fatura'), t('Portföy listenizin taşınması')] },
-  { slug: 'site-yonetimi', name: t('Site ve bina yönetimi'), sub: t('Kurumsal'), icon: 'grid', tone: 'sage', plan: 'kurumsal', role: 'Site / bina yönetimi',
+  { slug: 'site-yonetimi', name: t('Site ve bina yönetimi'), sub: t('Kurumsal'), icon: 'grid', tone: 'sage', plan: 'kurumsal', role: 'Site / bina yönetimi', video: 'site-yonetimi',
     title: [t('Bloklar, daireler,'), t('kiracılar'), t('tek yerde.')],
     lead: t('Aidatı, talepleri, genel kurul kayıtlarını ve belgeleri yönetim ekibi ve sakinlerle aynı kayıttan yönetin.'),
     pains: [[t('Kiracı ve malik karmaşası'), t('Hangi dairede kimin oturduğu güncel değil.')],
