@@ -7,7 +7,7 @@ import { Icon } from '../../app-ui/blocks';
 import { Reveal } from '../../ui/Reveal';
 import SitePage from '../../site/SitePage';
 import { Display, SectionHead } from '../../site/Landing';
-import { BrandBand, Headline, RentCard, SegmentFlow } from '../../site/SegmentParts';
+import { BrandBand, Headline, RentCard, SegmentFlow, VideoBlock } from '../../site/SegmentParts';
 import { SEGMENT_SLUGS, segments } from '../../site/segments';
 import { demo } from '../../site/money';
 
@@ -86,6 +86,14 @@ export default function SegmentPage() {
           </>) : null}
         </View>
       </Container>
+
+      {s.video ? (
+        <Container style={{ paddingTop: phone ? 40 : 88, gap: phone ? 14 : 22 }}>
+          <Display level={2} size={phone ? 24 : 40}>{t('Videoyla anlatım')}</Display>
+          <VideoBlock src={s.video} title={s.name + ' · ' + t('tanıtım videosu')}
+            caption={s.video === 'site-yonetimi' ? t('Aidat, talep, genel kurul ve işletme projesi: site yönetimi uygulamada nasıl görünür (70 sn, Türkçe).') : t('Ödeme, talep, belge ve rapor: kira yönetimi uygulamada nasıl görünür (86 sn, Türkçe).')} />
+        </Container>
+      ) : null}
 
       <Container style={{ paddingTop: phone ? 48 : 112 }}>
         <BrandBand

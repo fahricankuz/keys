@@ -1,6 +1,6 @@
 /* "Seni en iyi ne tanımlar?" kartları ve segment sayfalarının ortak parçaları (marka kiti: renkli simge kutulu liste kartı,
    Baca Karası kira kartı ve kapı çubuğu, Tuğla zeminde süper grafik "a"). */
-import { ReactNode, useState } from 'react';
+import { createElement, ReactNode, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text as RNText, View } from 'react-native';
 import Svg, { G, Path } from 'react-native-svg';
 import { t } from '../domain/i18n';
@@ -146,6 +146,22 @@ export function Headline({ parts, size, center }: { parts: [string, string, stri
     <RNText {...({ role: 'heading', 'aria-level': 1 } as any)} style={{ fontFamily: fonts.siteBold, fontSize: size, lineHeight: Math.round(size * 1.06), letterSpacing: -size * 0.035, color: c.ink, textAlign: center ? 'center' : undefined, textWrap: 'balance' } as any}>
       {parts[0]} <RNText style={{ color: c.accent }}>{parts[1]}</RNText> {parts[2]}
     </RNText>
+  );
+}
+
+/** Tanıtım videosu (yalnız web; telefonda bu sayfalar uygulama içinde açılmaz). Dosyalar app/public/video/ altında; oynatma ziyaretçi başlatınca, yükleme yalnız üst bilgi ile. */
+export function VideoBlock({ src, title, caption }: { src: string; title: string; caption: string }) {
+  const c = useColors();
+  const { phone } = useBreakpoint();
+  if (Platform.OS !== 'web') return null;
+  return (
+    <View nativeID="video" style={{ gap: 12 }}>
+      <View style={{ borderRadius: phone ? 20 : 28, overflow: 'hidden', backgroundColor: '#1D1A19', borderWidth: 1, borderColor: c.line }}>
+        {createElement('video', { controls: true, playsInline: true, preload: 'metadata', poster: `/video/${src}.jpg`, 'aria-label': title, style: { width: '100%', height: 'auto', aspectRatio: '16 / 9', display: 'block', background: '#1D1A19' } },
+          createElement('source', { src: `/video/${src}.mp4`, type: 'video/mp4' }))}
+      </View>
+      <Text v="small" muted style={{ fontSize: 15, lineHeight: 22 }}>{caption}</Text>
+    </View>
   );
 }
 
