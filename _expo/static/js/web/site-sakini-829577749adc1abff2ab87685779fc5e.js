@@ -1,0 +1,3 @@
+var _sentryDebugIds,_sentryDebugIdIdentifier;void 0===_sentryDebugIds&&(_sentryDebugIds={});try{var stack=(new Error).stack;stack&&(_sentryDebugIds[stack]="aa8ae600-0c2e-46e0-9f18-57ac386d5914",_sentryDebugIdIdentifier="sentry-dbid-aa8ae600-0c2e-46e0-9f18-57ac386d5914")}catch(e){}
+__d(function(g,r,i,a,m,_e,d){"use strict";Object.defineProperty(_e,'__esModule',{value:!0}),Object.defineProperty(_e,"default",{enumerable:!0,get:function(){return f}});var e,t=r(d[0]),n=(e=t)&&e.__esModule?e:{default:e},u=r(d[1]);function f(){return(0,u.jsx)(n.default,{role:"tenant",site:!0})}},779,[906,6]);
+//# debugId=aa8ae600-0c2e-46e0-9f18-57ac386d5914

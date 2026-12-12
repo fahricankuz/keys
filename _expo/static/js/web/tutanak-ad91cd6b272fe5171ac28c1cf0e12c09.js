@@ -1,0 +1,3 @@
+var _sentryDebugIds,_sentryDebugIdIdentifier;void 0===_sentryDebugIds&&(_sentryDebugIds={});try{var stack=(new Error).stack;stack&&(_sentryDebugIds[stack]="b96f8fe6-ba2d-4557-a90d-8b986695d93d",_sentryDebugIdIdentifier="sentry-dbid-b96f8fe6-ba2d-4557-a90d-8b986695d93d")}catch(e){}
+__d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{value:!0}),Object.defineProperty(e,"default",{enumerable:!0,get:function(){return o}});var t=r(d[0]),n=r(d[1]),u=r(d[2]),c=r(d[3]);function o(){return'tenant'===n.ui.role?(0,c.jsx)(u.TenantScreen,{tab:"docs",sub:"tutanak"}):(0,c.jsx)(t.Redirect,{href:"/uygulama"})}},789,[833,836,931,6]);
+//# debugId=b96f8fe6-ba2d-4557-a90d-8b986695d93d
