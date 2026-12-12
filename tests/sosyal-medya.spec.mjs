@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const config = read('app/src/domain/config.js');
-const URLS = ['https://www.instagram.com/anahtar_io/', 'https://www.tiktok.com/@anahtar.io', 'https://www.facebook.com/share/19o78yxmTv/', 'https://x.com/anahtar_io'];
+const URLS = ['https://www.instagram.com/anahtar_io/', 'https://www.tiktok.com/@anahtar.io', 'https://www.facebook.com/people/Anahtario/61595793942054/', 'https://x.com/anahtar_io'];
 
 test('hesap adresleri yapılandırmada, bio sayfasında ve sameAs’ta aynı', () => {
   expect(read('app/scripts/harden-html.mjs')).toContain("import { ORG } from './org.mjs';");
