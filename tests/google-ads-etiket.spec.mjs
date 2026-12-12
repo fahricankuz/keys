@@ -55,7 +55,7 @@ async function sayfa(page, { gpc = false } = {}) {
   const istekler = [];
   await page.route('**/*', async (route) => {
     const u = route.request().url();
-    if (u === SITE + '/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><head><meta charset="utf-8"></head><body><main>anahtar</main><a href="#" data-cerez-ac id="ac">Çerez tercihlerini değiştir</a><script src="/cerez.js"></script></body></html>' });
+    if (u.split('?')[0] === SITE + '/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><head><meta charset="utf-8"></head><body><main>anahtar</main><a href="#" data-cerez-ac id="ac">Çerez tercihlerini değiştir</a><script src="/cerez.js"></script></body></html>' });
     if (u === SITE + '/cerez.js') return route.fulfill({ contentType: 'application/javascript', body: CEREZ });
     if (/google|doubleclick/.test(u)) { istekler.push(u); return route.fulfill({ contentType: 'application/javascript', body: '/* sahte */' }); }
     return route.fulfill({ status: 204, body: '' });
@@ -157,4 +157,45 @@ test('betik: yalnız onaydan sonra Google betiği yüklenir; uygulama kodu ve ki
   expect(CEREZ).toContain("var AW = 'AW-18586124217'");
   expect(CEREZ).toContain("var CONV = 'AW-18586124217/2eb_CNXi9sMdELn_xp5F'");
   expect(CEREZ).not.toMatch(/<script|eval\(|innerHTML/);                               // satır içi betik ya da dinamik kod yok (CSP)
+});
+
+// ---------- reklam kaynağı (utm) ----------
+const KAYNAK = '/?utm_source=google&utm_medium=cpc&utm_campaign=goo_arama_evsahibi_2026-12';
+
+test('utm kaynağı: onay yokken kaydedilmez ve kaynak() boş döner; Kabul edince kaydedilir ve kaynak() değerleri verir', async ({ page }) => {
+  await sayfa(page);
+  await page.goto(SITE + KAYNAK);
+  expect(await page.evaluate(() => sessionStorage.getItem('anahtar_kaynak'))).toBeNull();
+  expect(await page.evaluate(() => window.anahtarCerez.kaynak())).toEqual({});
+  await page.getByRole('button', { name: 'Kabul et' }).click();
+  expect(await page.evaluate(() => window.anahtarCerez.kaynak())).toEqual({ utm_source: 'google', utm_medium: 'cpc', utm_campaign: 'goo_arama_evsahibi_2026-12' });
+});
+
+test('utm kaynağı: ilk gelen kalır, güvensiz değerler atılır, Reddet / GPC varken boş', async ({ page }) => {
+  await sayfa(page);
+  await page.goto(SITE + '/?utm_source=google&utm_medium=%3Cscript%3E&utm_campaign=a%40b.com');
+  await page.getByRole('button', { name: 'Kabul et' }).click();
+  expect(await page.evaluate(() => window.anahtarCerez.kaynak())).toEqual({ utm_source: 'google' });   // medium ve campaign (e-posta biçimi) atıldı
+  await page.goto(SITE + '/?utm_source=baska');
+  expect(await page.evaluate(() => window.anahtarCerez.kaynak())).toEqual({ utm_source: 'google' });   // ilk kaynak kalır
+  await page.evaluate(() => window.anahtarCerez.ac());
+  await page.getByRole('button', { name: 'Reddet' }).click();
+  await page.waitForLoadState();
+  expect(await page.evaluate(() => sessionStorage.getItem('anahtar_kaynak'))).toBeNull();            // reddedilince silinir
+});
+
+test('utm kaynağı: Global Privacy Control varken hiçbir şey saklanmaz', async ({ page }) => {
+  await sayfa(page, { gpc: true });
+  await page.goto(SITE + KAYNAK);
+  expect(await page.evaluate(() => sessionStorage.getItem('anahtar_kaynak'))).toBeNull();
+  expect(await page.evaluate(() => window.anahtarCerez.kaynak())).toEqual({});
+});
+
+test('kayıt: signUp hesap bilgisine reklam kaynağını ekler; gizlilik politikası bunu anlatır', () => {
+  const auth = read('app/src/auth/auth.tsx');
+  expect(auth).toContain("import { signupSource } from '../domain/ads'");
+  expect(auth).toContain('...signupSource()');
+  const ads = read('app/src/domain/ads.js');
+  expect(ads).toContain("['utm_source', 'utm_medium', 'utm_campaign']");
+  expect(read('app/public/gizlilik/index.html')).toMatch(/utm_source, utm_medium, utm_campaign/);
 });
