@@ -21,7 +21,8 @@ import { pickTable } from './media';
 import { Page } from './screens';
 
 const MAX = CONFIG.billing.importMax;
-const msg = (e: { msg: string; p?: any }) => t(e.msg, e.p);
+// Hata metni ve içindeki sütun adı çevrilir (ör. "{col} sayı olmalı" · "Alan (m²)").
+const msg = (e: { msg: string; p?: any }) => t(e.msg, e.p ? Object.fromEntries(Object.entries(e.p).map(([k, v]) => [k, typeof v === 'string' ? t(v) : v])) : undefined);
 
 /** Excel ya da CSV ile toplu mülk ekleme: şablon → dosya → önizleme → içe aktarma → kiracı davetleri. */
 export function ImportScreen() {

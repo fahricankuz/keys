@@ -80,7 +80,7 @@ export function EnterpriseForm({ onDone, email: email0 = '', name: name0 = '', r
         <View style={{ flexGrow: 1, flexBasis: 220 }}><Field label={t('Şirket / kurum (isteğe bağlı)')} value={v.company} onChangeText={(x) => set('company', x)} autoComplete="organization" maxLength={160} /></View>
         <View style={{ flexGrow: 1, flexBasis: 220 }}><Field label={t('E-posta')} value={v.email} onChangeText={(x) => set('email', x)} keyboardType="email-address" autoCapitalize="none" autoComplete="email" maxLength={200} /></View>
         <View style={{ flexGrow: 1, flexBasis: 220 }}><Field label={t('Telefon')} value={v.phone} onChangeText={(x) => set('phone', x)} keyboardType="phone-pad" autoComplete="tel" placeholder="05xx xxx xx xx" maxLength={30} /></View>
-        <View style={{ flexGrow: 1, flexBasis: 220 }}><Field label={t('Yaklaşık mülk adedi')} value={v.units} onChangeText={(x) => set('units', x.replace(/\D/g, ''))} keyboardType="numeric" inputMode="numeric" placeholder="ör. 40" maxLength={7} /></View>
+        <View style={{ flexGrow: 1, flexBasis: 220 }}><Field label={t('Yaklaşık mülk adedi')} value={v.units} onChangeText={(x) => set('units', x.replace(/\D/g, ''))} keyboardType="numeric" inputMode="numeric" placeholder={t('ör. 40')} maxLength={7} /></View>
         <View style={{ flexGrow: 1, flexBasis: 220 }}><Field label={t('Şehir (isteğe bağlı)')} value={v.city} onChangeText={(x) => set('city', x)} maxLength={80} /></View>
       </View>
       <Chips label={t('Mülk tipi (birden fazla seçebilirsin)')} options={TYPES} value={types} multi onChange={setTypes} />

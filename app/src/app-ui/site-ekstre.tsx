@@ -13,7 +13,7 @@ import { S } from '../domain/state';
 import { can } from '../domain/team';
 import { readTable } from '../domain/importer';
 import { bankOf, currencyOf, findHeader, incoming, matchTxns } from '../domain/ekstre';
-import { applyBankTxn, kindLabel, seenBankTxns, unitLabel } from '../domain/site';
+import { applyBankTxn, isCommercial, kindLabel, seenBankTxns, unitLabel } from '../domain/site';
 import { fmtFull, monthYear, parse, tl } from '../domain/util';
 import { Button, Chip, Text } from '../ui/kit';
 import { fonts, useColors } from '../ui/theme';
@@ -32,8 +32,9 @@ const KEYS: [string, () => string][] = [['date', () => t('Tarih')], ['desc', () 
     title, amount, status, paid_amount, paid_on). target: eşleşmenin ekrandaki adı. */
 export type Source = { units: any[]; residents: any[]; charges: any[]; target: (m: any) => string };
 
-export function StatementImport({ source, seen: loadSeen, apply: applyOne, reload, lead }: {
+export function StatementImport({ source, seen: loadSeen, apply: applyOne, reload, lead, commercial = false }: {
   source: Source; seen: (fps: string[]) => Promise<Set<string>>; apply: (m: any, bank: string) => Promise<boolean>; reload: () => void; lead: string;
+  commercial?: boolean;   // AVM, depo, GYO: "birim" ve "kiracı" dili
 }) {
   const c = useColors();
   const [guess, setGuess] = useState<(Header & { rows: any[][]; name: string; bank: string }) | null>(null);   // tanınmayan dosya: sütunları yönetici seçer
@@ -225,7 +226,7 @@ export function StatementImport({ source, seen: loadSeen, apply: applyOne, reloa
           {card.length ? (
             <View style={{ gap: 6 }}>
               {head(t('Kart tahsilatı aktarımları'))}
-              <Muted>{t('Ödeme kuruluşunun ya da POS’un toplu aktarımları. Kart ödemeleri uygulamada tek tek işlendiği için bunlar bir daireye yazılmaz.')}</Muted>
+              <Muted>{commercial ? t('Ödeme kuruluşunun ya da POS’un toplu aktarımları. Kart ödemeleri uygulamada tek tek işlendiği için bunlar bir birime yazılmaz.') : t('Ödeme kuruluşunun ya da POS’un toplu aktarımları. Kart ödemeleri uygulamada tek tek işlendiği için bunlar bir daireye yazılmaz.')}</Muted>
               {card.map((m) => <Muted key={m.txn.fp}>{line(m) + ' · ' + m.txn.desc}</Muted>)}
             </View>
           ) : null}
@@ -233,7 +234,7 @@ export function StatementImport({ source, seen: loadSeen, apply: applyOne, reloa
           {none.length ? (
             <View style={{ gap: 6 }}>
               {head(t('Eşleşmeyenler'))}
-              <Muted>{t('Bu ödemeleri dairenin satırındaki "Ödendi işaretle" ile elle işleyebilirsin. Sakinlerden açıklamaya daire kodunu yazmalarını iste.')}</Muted>
+              <Muted>{commercial ? t('Bu ödemeleri birimin satırındaki "Ödendi işaretle" ile elle işleyebilirsin. Kiracılardan açıklamaya birim kodunu yazmalarını iste.') : t('Bu ödemeleri dairenin satırındaki "Ödendi işaretle" ile elle işleyebilirsin. Sakinlerden açıklamaya daire kodunu yazmalarını iste.')}</Muted>
               {none.map((m) => <Muted key={m.txn.fp}>{line(m) + ' · ' + m.txn.desc + ' · ' + t(m.why)}</Muted>)}
             </View>
           ) : null}
@@ -245,13 +246,16 @@ export function StatementImport({ source, seen: loadSeen, apply: applyOne, reloa
 
 /** Kurum paneli (site aidatı, AVM/depo/GYO kirası): Aidat / Kira sekmesinde. Yetki: "Dekont onayı". */
 export function BankImport({ d, oid, reload }: { d: any; oid: string; reload: () => void }) {
+  const commercial = isCommercial(d.sector);
   const unitBy = Object.fromEntries(d.units.map((u: any) => [u.id, u]));
   const target = (m: any) => (m.unit && unitBy[m.unit.id] ? unitLabel(unitBy[m.unit.id]) : '')
     + (m.parts.length ? ' · ' + m.parts.map((p: any) => monthYear(p.charge.month) + ' ' + kindLabel(p.charge.kind, p.charge.title)).join(', ') : '');
   return (
     <StatementImport source={{ units: d.units, residents: d.residents, charges: d.charges, target }} reload={reload}
-      seen={(fps) => seenBankTxns(oid, fps)} apply={(m, bank) => applyBankTxn(oid, m, bank)}
-      lead={t('Bankadan indirdiğin hesap hareketlerini (Excel ya da CSV) yükle; gelen ödemeler dairelerin açıklama koduna ve adına göre eşleşir. Onaylamadan hiçbir ödeme işlenmez; dosya sunucuya gönderilmez.')} />
+      seen={(fps) => seenBankTxns(oid, fps)} apply={(m, bank) => applyBankTxn(oid, m, bank)} commercial={commercial}
+      lead={commercial
+        ? t('Bankadan indirdiğin hesap hareketlerini (Excel ya da CSV) yükle; gelen ödemeler birimlerin açıklama koduna ve adına göre eşleşir. Onaylamadan hiçbir ödeme işlenmez; dosya sunucuya gönderilmez.')
+        : t('Bankadan indirdiğin hesap hareketlerini (Excel ya da CSV) yükle; gelen ödemeler dairelerin açıklama koduna ve adına göre eşleşir. Onaylamadan hiçbir ödeme işlenmez; dosya sunucuya gönderilmez.')} />
   );
 }
 

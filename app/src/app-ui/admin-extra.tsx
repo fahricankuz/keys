@@ -556,7 +556,7 @@ export function CpiRates() {
         <Muted>{t('TÜİK bülteninde “12 aylık ortalamalara göre değişim” satırındaki TÜFE oranı. Ay, verinin ait olduğu aydır (ör. Ekim başında açıklanan Eylül verisi için 2026-09).')}</Muted>
         <Row gap={10} wrap align="flex-end">
           <View style={{ flexGrow: 1, flexBasis: 160 }}><Field label={t('Ay (YYYY-AA)')} value={month} onChangeText={setMonth} maxLength={7} /></View>
-          <View style={{ flexGrow: 1, flexBasis: 160 }}><Field label={t('Oran (%)')} value={rate} onChangeText={(x) => setRate(x.replace(/[^0-9.,-]/g, ''))} keyboardType="decimal-pad" placeholder="ör. 33,45" /></View>
+          <View style={{ flexGrow: 1, flexBasis: 160 }}><Field label={t('Oran (%)')} value={rate} onChangeText={(x) => setRate(x.replace(/[^0-9.,-]/g, ''))} keyboardType="decimal-pad" placeholder={t('ör. 33,45')} /></View>
           <Button title={t('Kaydet')} onPress={() => save(month, rate)} disabled={!rate} style={{ minHeight: 52 }} />
         </Row>
         {msg ? <Text v="small" color={c.badInk}>{msg}</Text> : null}

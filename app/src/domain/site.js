@@ -947,13 +947,23 @@ export async function loadTurnovers(unitId){
   const r = await (await db()).from('site_turnovers').select('*').eq('unit_id', unitId);
   return (r.error ? [] : r.data || []).sort((a, b) => b.month.localeCompare(a.month));
 }
+/** Ciro farkının vadesi: onaydan en az 5 gün sonraki ilk kira günü (birimin ya da kurumun); kira günü yoksa onaydan 10 gün sonra.
+    Cironun ait olduğu ayın günü kullanılmaz: fark o ay geçtikten sonra yazıldığından kayıt anında gecikmiş görünürdü. */
+export function ciroDue(unit, auto = null, today = new Date()){
+  const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const d = unitDueDay(unit, 'kira', auto);
+  if (!d) return iso(new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() + 10));
+  const min = iso(new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() + 5));
+  const here = dueIso(mkey(t0), d);
+  return here >= min ? here : dueIso(mkey(addM(t0, 1)), d);
+}
 /** Yönetim kararı: onayda ciro farkı (varsa) o ayın "ciro" tahakkuku olarak yazılır. */
 export async function decideTurnover(tv, ok, { unit = null, fx = {}, reason = '', auto = null } = {}){
   const c = await db();
   if (ok){
     const diff = ciroDiff(unit, tv.amount, fx);
     if (diff > 0) must(await c.from('site_charges').insert({ org_id: tv.org_id, unit_id: tv.unit_id, month: tv.month, kind: 'ciro', title: '', amount: ciroCharge(unit, diff),
-      due_on: dueOn(unit, tv.month, 'ciro', auto) }));
+      due_on: ciroDue(unit, auto) }));
     must(await c.from('site_turnovers').update({ status: 'approved', reject_reason: null }).eq('id', tv.id));
     return diff;
   }
