@@ -8,6 +8,7 @@
   var TAG = 'GTM-WJ2H39XD';                                   // Google etiketi (Google Ads hesabından gelen)
   var AW = 'AW-18586124217';                                  // Google Ads dönüşüm kimliği
   var CONV = 'AW-18586124217/2eb_CNXi9sMdELn_xp5F';           // "anahtar Kayit" dönüşümü
+  var SRC_KEY = 'anahtar_kaynak';                             // reklam kaynağı (utm_source, utm_medium, utm_campaign), yalnız bu sekmede, onayla
   var loaded = false;
 
   function get() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
@@ -26,6 +27,21 @@
     s.async = true;
     s.src = 'https://www.googletagmanager.com/gtag/js?id=' + TAG;
     document.head.appendChild(s);
+  }
+
+  /** Onay varsa adres satırındaki utm_source, utm_medium, utm_campaign değerlerini bu sekmenin oturum depolamasına yazar (ilk gelen kalır).
+      Kişisel bilgi içermez: yalnız harf, rakam, "_", "-" ve "." içeren en çok 64 karakterlik değerler kabul edilir. Sekme kapanınca silinir. */
+  function kaynakKaydet() {
+    if (gpc() || get() !== 'kabul') return;
+    try {
+      if (sessionStorage.getItem(SRC_KEY)) return;
+      var q = new URLSearchParams(location.search), o = {}, bulundu = false;
+      ['utm_source', 'utm_medium', 'utm_campaign'].forEach(function (k) {
+        var v = q.get(k);
+        if (v && /^[A-Za-z0-9_.-]{1,64}$/.test(v)) { o[k] = v; bulundu = true; }
+      });
+      if (bulundu) sessionStorage.setItem(SRC_KEY, JSON.stringify(o));
+    } catch (e) { /* yoksay */ }
   }
 
   /** Daha önce kabul edilmiş Google çerezlerini siler (reddedilince). */
@@ -49,8 +65,8 @@
     var onceki = get();
     set(v);
     kapat();
-    if (v === 'kabul') yukle();
-    else if (onceki === 'kabul') { temizle(); location.reload(); }     // yüklenmiş Google betiği bu sayfadan çıkarılamaz: sayfa yeniden açılır
+    if (v === 'kabul') { yukle(); kaynakKaydet(); }
+    else if (onceki === 'kabul') { try { sessionStorage.removeItem(SRC_KEY); } catch (e) { /* yoksay */ } temizle(); location.reload(); }     // yüklenmiş Google betiği bu sayfadan çıkarılamaz: sayfa yeniden açılır
   }
 
   function dugme(yazi, dolu, fn) {
@@ -91,7 +107,7 @@
   function baslat() {
     var t = get();
     if (gpc()) { if (t === 'kabul') { set('red'); temizle(); } return; }      // Global Privacy Control: soru sorulmaz, yüklenmez
-    if (t === 'kabul') yukle();
+    if (t === 'kabul') { yukle(); kaynakKaydet(); }
     else if (t !== 'red') goster();
   }
 
@@ -99,6 +115,11 @@
     /** Tercih bandını yeniden açar (gizlilik sayfasındaki bağlantı). */
     ac: function () { goster(); },
     durum: function () { return gpc() ? 'red' : (get() || 'sorulmadi'); },
+    /** Kayıt formu için reklam kaynağı: onay yoksa ya da kayıt yoksa boş nesne. */
+    kaynak: function () {
+      if (gpc() || get() !== 'kabul') return {};
+      try { return JSON.parse(sessionStorage.getItem(SRC_KEY) || '{}') || {}; } catch (e) { return {}; }
+    },
     /** Kayıt tamamlandı: yalnız onay varsa Google Ads dönüşümü gönderilir. */
     donusum: function () {
       if (gpc() || get() !== 'kabul') return false;

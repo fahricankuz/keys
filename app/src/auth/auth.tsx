@@ -15,6 +15,7 @@ import { playOnNextOpen } from '../app-ui/OpenSplash';
 import { refreshBlocks } from '../domain/moderation';
 import { setSentryUser } from '../domain/sentry';
 import { host } from '../domain/host';
+import { signupSource } from '../domain/ads';
 import { isOrgInviteCode, normalizeInviteCode } from '../domain/invite-code';
 
 export type Role = 'tenant' | 'landlord' | 'team';
@@ -209,7 +210,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         try { const pc = JSON.parse(storage.getItem(PLAN_CHOICE) || 'null'); if (role === 'landlord' && pc && ['tek', 'bes'].includes(pc.plan)) plan = pc.plan; } catch {}
         let res;
         try {
-          res = await c.auth.signUp({ email, password, options: { data: { name, role, lang: getLang(), ...(plan ? { plan } : {}), ...(phone ? { phone } : {}), ...(role === 'tenant' && invite ? { invite } : {}) }, captchaToken: captchaToken() ?? undefined,
+          res = await c.auth.signUp({ email, password, options: { data: { name, role, lang: getLang(), ...(plan ? { plan } : {}), ...(phone ? { phone } : {}), ...(role === 'tenant' && invite ? { invite } : {}), ...signupSource() }, captchaToken: captchaToken() ?? undefined,
             emailRedirectTo: CONFIG.publicUrl.replace(/\/?$/, '/') + 'dogrula' } });
         } finally { captchaSpent(); }
         const { data, error } = res;
