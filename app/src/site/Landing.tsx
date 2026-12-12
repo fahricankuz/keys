@@ -87,7 +87,7 @@ function Hero({ scrollTo }: { go: (p: string) => void; scrollTo: (k: string) => 
         </View>
         <Reveal delay={260} style={{ alignItems: 'center', gap: phone ? 14 : 20, maxWidth: 620 }}>
           <Text v="body" style={{ fontSize: phone ? 15.5 : 20, lineHeight: phone ? 22 : 28, textAlign: 'center' }} color={c.muted}>
-            {t('Sözleşme, ödeme, depozito ve arıza yazışması tek uygulamada. Kiracı ve mülk sahibi aynı kayda iki taraftan bakar.')}
+            {t('anahtar, kira ve site yönetimi uygulamasıdır. Sözleşme, ödeme, depozito, arıza ve belgeler tek uygulamada; mülk sahibi, kiracı ve yönetici aynı kayda kendi taraflarından bakar.')}
           </Text>
           <Button kind="ghost" title={t('Fiyatları gör')} onPress={() => scrollTo('fiyat')} style={{ alignSelf: 'center' }} />
           <Text v="small" muted style={{ textAlign: 'center', fontSize: phone ? 13 : 14 }}>{[t('1 ay ücretsiz deneme'), t('Konut, ofis, mağaza, depo')].join(' · ')}</Text>

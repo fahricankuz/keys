@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { ORG } from './org.mjs';
+import { CONFIG } from '../src/domain/config.js';
 
 const out = process.argv[2];
 if (!out) { console.error('Kullanım: node scripts/harden-html.mjs <klasör>'); process.exit(1); }
@@ -114,7 +115,9 @@ const jsonLd = (key) => {
     g.push(ORG,
       { '@type': 'WebSite', '@id': 'https://anahtar.io/#site', url: 'https://anahtar.io/', name: 'anahtar', inLanguage: 'tr-TR', publisher: { '@id': 'https://anahtar.io/#org' } },
       { '@type': 'SoftwareApplication', name: 'anahtar', applicationCategory: 'BusinessApplication', operatingSystem: 'Web, iOS, Android', inLanguage: 'tr-TR',
-        description: 'Kira, aidat, depozito, arıza ve belge takibi tek yerde; mülk sahibi, kiracı ve site yönetimi için.', publisher: { '@id': 'https://anahtar.io/#org' } });
+        description: 'Kira, aidat, depozito, arıza ve belge takibi tek yerde; mülk sahibi, kiracı ve site yönetimi için.', publisher: { '@id': 'https://anahtar.io/#org' },
+        downloadUrl: [CONFIG.stores.ios, CONFIG.stores.android],
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'TRY', description: 'Kiracılar için ücretsiz; mülk sahipleri 1 ay ücretsiz dener.' } });
   }
   const m = key.match(/^cozumler\/([a-z-]+)$/);
   if (m && SEGMENT_NAMES[m[1]]) {
