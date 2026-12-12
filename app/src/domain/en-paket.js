@@ -390,7 +390,7 @@ export const EN_PAKET = {
   "Ev sahibi üzerinden": "Via landlord",
   "Girersen davet e-postası da gider.": "If entered, an invitation email is sent too.",
   "Günler 1 ile 28 arasında olmalı.": "Days must be between 1 and 28.",
-  "Kayıt {d} tarihinde yazılır. Hatırlatmalar: son ödemeden 3 gün önce, son gün, 5 ve 15 gün sonra.": "It is billed on {d}. Reminders: 3 days before the due date, on the due date, and 5 and 15 days after.",
+  "Kayıt {d} tarihinde yazılır; ay başına kadar yapılan değişiklikler (yeni kiracı, kira, sözleşme tarihi) kayda kendiliğinden yansır. Hatırlatmalar: son ödemeden 3 gün önce, son gün, 5 ve 15 gün sonra.": "It is billed on {d}; changes made until the start of the month (new tenant, rent, lease dates) are applied to it automatically. Reminders: 3 days before the due date, on the due date, and 5 and 15 days after.",
   "Bu kayıt artık açık değil; sayfayı yenile.": "This charge is no longer open; refresh the page.",
   "Her ayın {run}. günü tahakkuk edilir, son ödeme ayın {due}. günü.": "Billed on day {run} of each month, due on day {due}.",
   "Hesabı bağlı; aidat, duyuru ve taleplerini anahtar’dan izliyor.": "Account linked; they follow charges, announcements and requests in anahtar.",
