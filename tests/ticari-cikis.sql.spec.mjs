@@ -100,7 +100,7 @@ test('yeni kiracı eski sözleşmeyi görmez; teminat mektubunda yöntem ve tuta
   expect(Number((await q(`select count(*) n from public.site_unit_leases where unit_id = $1`, [unit]))[0].n)).toBe(1);
   expect((await q(`select deposit_amount from public.site_units where id = $1`, [unit]))[0].deposit_amount).not.toBeNull();
 
-  await q(`insert into public.site_charges (org_id, unit_id, month, kind, amount, status) values ($1, $2, '2027-01', 'kira', 30000, 'open')`, [org, unit]);
+  await q(`insert into public.site_charges (org_id, unit_id, month, kind, amount, status) values ($1, $2, '2026-11', 'kira', 30000, 'open')`, [org, unit]);
   expect(await tryCall(db, `select public.site_tenant_moveout($1, null, '{"deposit_method":"oran","deposit_refund":1}')`, [rX])).toMatch(/Seçim gerekli/);
   expect(Number((await q(`select count(*) n from public.site_unit_leases where unit_id = $1`, [unit]))[0].n)).toBe(1);   // başarısız deneme yazmaz
   await q(`update public.site_units set deposit_returned_on = '2027-01-15' where id = $1`, [unit]);

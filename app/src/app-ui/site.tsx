@@ -102,7 +102,7 @@ function ChargeRow({ x, unit, can, reload, row, first }: { x: any; unit: any; ca
     can('payments.approve') && x.status === 'review' ? <Button key="a" title={t('Onayla')} onPress={() => act(() => decideCharge(x, true))} /> : null,
     can('payments.approve') && x.status === 'review' ? <Button key="r" kind="ghost" title={t('Reddet')} onPress={() => setWhy(why == null ? '' : null)} /> : null,
     can('payments.approve') && ['open', 'partial', 'rejected'].includes(x.status) ? <Button key="p" kind="ghost" title={t('Ödendi işaretle')} onPress={() => act(() => markPaid(x, x.amount))} /> : null,
-    can('charges.manage') && x.status === 'open' && !edit ? <LinkBtn key="e" label={t('Düzenle')} onPress={() => setEdit({ amount: String(x.amount).replace('.', ','), due: x.due_on || '' })} /> : null,
+    can('charges.manage') && x.status === 'open' && !edit ? <LinkBtn key="e" label={t('Düzenle')} onPress={() => setEdit({ amount: String(x.amount), due: x.due_on || '' })} /> : null,
     can('charges.manage') && x.status === 'open' ? (askDel
       ? <Row key="s" gap={8} wrap><Muted>{t('Bu ödeme kaydı silinsin mi?')}</Muted>
           <LinkBtn danger label={t('Evet, sil')} onPress={() => { setAskDel(false); act(() => deleteCharge(x.id)); }} />
@@ -120,8 +120,8 @@ function ChargeRow({ x, unit, can, reload, row, first }: { x: any; unit: any; ca
             <View style={{ flexGrow: 1, flexBasis: 160 }}><DateInput label={t('Son ödeme tarihi')} value={edit.due} onChange={(v) => setEdit({ ...edit, due: v })} optional /></View>
           </Row>
           <Row gap={8} wrap>
-            <Button title={t('Kaydet')} disabled={!(Number(edit.amount.replace(',', '.')) > 0)}
-              onPress={() => act(async () => { await editCharge(x, { amount: Number(edit.amount.replace(',', '.')), due: edit.due }); setEdit(null); })} />
+            <Button title={t('Kaydet')} disabled={!(Number(edit.amount) > 0)}
+              onPress={() => act(async () => { await editCharge(x, { amount: Number(edit.amount), due: edit.due }); setEdit(null); })} />
             <Button kind="quiet" title={t('Vazgeç')} onPress={() => setEdit(null)} />
           </Row>
         </Stack>
@@ -272,7 +272,7 @@ function AutoAidat({ d, oid, can, reload }: { d: any; oid: string; can: (p: stri
           <Muted>{commercial
             ? (units.length ? t('{n} birimde kira tanımlı; dövizli kira o günün TCMB satış kuruyla TL’ye çevrilir, KDV ve stopaj sözleşmeye göre.', { n: units.length }) : t('Birimlerde kira tanımlı değil.'))
             : units.length ? t('{n} daire · toplam {sum}', { n: units.length, sum: tl(total) }) : t('Dairelerde aylık aidat tanımlı değil; tutarları Daireler ekranından gir.')}</Muted>
-          <Muted>{t('Hatırlatmalar: son ödemeden 3 gün önce, son gün, 5 ve 15 gün sonra.')}</Muted>
+          <Muted>{t('Kayıt {d} tarihinde yazılır. Hatırlatmalar: son ödemeden 3 gün önce, son gün, 5 ve 15 gün sonra.', { d: day(next.date) })}</Muted>
         </View>
       ) : null}
       {open ? (

@@ -469,7 +469,7 @@ export async function saveAuto(oid, a, prev = null, today = new Date()){
   must(await (await db()).from('site_auto').upsert({ org_id: oid, enabled: !!a.enabled, run_day: run, due_day: due, start_month: start, updated_at: new Date().toISOString(),
     ...(a.rent_due_day != null ? { rent_due_day: day(a.rent_due_day, 1) } : {}) }));
 }
-/** Sonraki otomatik tahakkuk: { date, due } (kapalıysa null). */
+/** Sonraki otomatik tahakkuk: { month, date: yazılacağı gün, due: son ödeme } (kapalıysa null). */
 export function nextAuto(a, today = new Date()){
   if (!a || !a.enabled) return null;
   const due = Number(a.due_day) || 10;
@@ -516,7 +516,9 @@ export async function editCharge(ch, { amount, due }){
   if (!(a > 0)) throw new Error(t('Tutar sıfırdan büyük olmalı.'));
   const v = { amount: a, due_on: due || null };
   if (ch.orig_amount != null && Number(ch.amount) > 0) v.orig_amount = Math.round(Number(ch.orig_amount) * a / Number(ch.amount) * 100) / 100;
-  must(await (await db()).from('site_charges').update(v).eq('id', ch.id));
+  // Yalnız hâlâ açık kayıt: düzenlerken dekont gelmişse (onay bekliyor) tutar değişmez.
+  const r = must(await (await db()).from('site_charges').update(v).eq('id', ch.id).eq('status', 'open').select('id'));
+  if (!(r || []).length) throw new Error(t('Bu kayıt artık açık değil; sayfayı yenile.'));
 }
 export async function deleteCharge(id){ must(await (await db()).from('site_charges').delete().eq('id', id)); }
 

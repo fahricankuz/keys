@@ -34,7 +34,7 @@ function data(sector) {
   d.tables.site_residents = [{ id: 'r1', org_id: 'o1', unit_id: 'u1', user_id: ID.tenant, role: 'kiraci', name: 'Moda Giyim', code: 'S1111111', created_at: at }];
   d.tables.site_auto = avm ? [] : [{ org_id: 'o1', enabled: true, run_day: 1, due_day: 7, rent_due_day: null, start_month: null, last_month: month }];
   d.tables.site_charges = avm ? [
-    { id: 'c1', org_id: 'o1', unit_id: 'u1', month, kind: 'kira', title: '', amount: 31000, currency: 'TRY', status: 'open', due_on: month + '-05', created_at: at },
+    { id: 'c1', org_id: 'o1', unit_id: 'u1', month, kind: 'kira', title: '', amount: 12000.5, currency: 'TRY', status: 'open', due_on: month + '-05', created_at: at },
     { id: 'c2', org_id: 'o1', unit_id: 'u1', month: prev, kind: 'kira', title: '', amount: 30000, currency: 'TRY', status: 'paid', paid_amount: 30000, due_on: prev + '-05', paid_on: prev + '-04', created_at: at },
     { id: 'c3', org_id: 'o1', unit_id: 'u1', month: prev, kind: 'ortak_gider', title: '', amount: 3000, currency: 'TRY', status: 'paid', paid_amount: 3000, due_on: prev + '-05', paid_on: prev + '-09', created_at: at }
   ] : [];
@@ -54,8 +54,9 @@ test('AVM: yönetim ödenmemiş kiranın tutarını ve vadesini Düzenle ile de�
   await expect(page).toHaveURL(/\/uygulama\/site$/);
   await page.goto(url('/uygulama/site/tahakkuk'));
   await expect(page.getByText(/gün oranında yazılır/)).toHaveCount(0);   // form kapalıyken açıklama yok
-  await page.getByRole('button', { name: /Z-1 · Kira · ₺31\.000/ }).click();
+  await page.getByRole('button', { name: /Z-1 · Kira · ₺12\.001/ }).click();
   await page.getByText('Düzenle', { exact: true }).click();
+  await expect(page.getByLabel('Tutar (₺)')).toHaveValue('12.000,5');          // kuruşlu (gün oranlı) tutar doğru görünür
   await page.getByLabel('Tutar (₺)').fill('12.000');
   await page.getByRole('button', { name: 'Kaydet' }).click();
   await expect.poll(async () => (await db(page)).site_charges.find((x) => x.id === 'c1')).toMatchObject({ amount: 12000, due_on: month + '-05', status: 'open' });

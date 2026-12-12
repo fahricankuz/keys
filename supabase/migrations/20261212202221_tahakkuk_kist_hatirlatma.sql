@@ -7,7 +7,8 @@
 --    Mart için 12/31). Vade sözleşme başlangıcından önceye düşmez. Yönetim yazılan tutarı elle değiştirebilir (guard_site_charges izin verir).
 -- 3. daily_reminders (mülk sahibi tarafı): gecikme hatırlatması haftada bir yerine vadeden 5 ve 15 gün sonra; site ve AVM ile aynı düzen
 --    (3 gün önce, son gün, 5 ve 15 gün sonra).
--- 4. site_unit_leases.aidat_due_day: ticari çıkışta birimin ortak gider günü de sözleşme geçmişine yazılır.
+-- 4. site_unit_leases.aidat_due_day: ticari çıkışta birimin ortak gider günü de sözleşme geçmişine yazılır. Çıkışta gelecek ayın önceden
+--    yazılmış, ödenmemiş otomatik kira ve ortak gideri silinir (25'i ile ayın sonu arasında ayrılan kiracı).
 -- Yalnız sütun ekler ve işlevleri yeniler: eski kodla uyumlu, yeniden çalıştırılabilir.
 
 alter table public.site_unit_leases add column if not exists aidat_due_day int;
@@ -81,8 +82,8 @@ begin
 end $$;
 revoke execute on function public.site_auto_run(date) from public, anon, authenticated;
 
--- Aşağıdaki iki işlev önceki tanımlarının aynısıdır; daily_reminders'ta yalnız gecikme günleri (5 ve 15), site_tenant_moveout'ta
--- yalnız aidat_due_day sütunu değişti.
+-- Aşağıdaki iki işlev önceki tanımlarının aynısıdır; daily_reminders'ta yalnız gecikme günleri (5 ve 15) değişti. site_tenant_moveout'ta
+-- aidat_due_day sütunu yazılır ve birimin son kiracısı ayrılırken gelecek ayların önceden yazılmış, ödenmemiş otomatik kaydı silinir.
 
 create or replace function public.daily_reminders(today date default (now() at time zone 'Europe/Istanbul')::date)
 returns int language plpgsql security definer set search_path = public as $$
@@ -210,6 +211,13 @@ begin
   if r.id is null or not public.org_can(r.org_id, 'residents.manage') then raise exception 'Bu işlem için yetkin yok' using errcode = '42501'; end if;
   if r.role <> 'kiraci' then raise exception 'Çıkış yalnız kiracı kaydı için' using errcode = '22023'; end if;
   select * into u from public.site_units where id = r.unit_id for update;
+  -- Kayıt önceki ayın 25'inde yazıldığından, birimin son kiracısı ayrılırken gelecek ayların önceden yazılmış, hiç ödenmemiş otomatik
+  -- kira ve ortak gider kayıtları silinir (ayrılan kiracıya borç olarak kalmaz, yeni kiracıya geçmez).
+  if not exists (select 1 from public.site_residents o where o.unit_id = u.id and o.role = 'kiraci' and o.id <> rid) then
+    delete from public.site_charges c
+     where c.unit_id = u.id and c.kind in ('kira', 'ortak_gider') and c.status = 'open' and coalesce(c.paid_amount, 0) = 0 and c.receipt_path is null
+       and c.month > to_char((now() at time zone 'Europe/Istanbul')::date, 'YYYY-MM');
+  end if;
   snap := public.site_lease_snapshot(rid);
   if snap is null then
     return public.site_resident_leave(rid, debt) || jsonb_build_object('lease', null);

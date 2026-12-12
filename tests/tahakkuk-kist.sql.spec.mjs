@@ -97,8 +97,13 @@ test('ticari çıkış: ortak gider günü sözleşme geçmişine yazılır; esk
   await as(M);
   await q(`update public.site_units set lease_start = '2025-01-01', lease_end = null, due_day = 7, aidat_due_day = 12 where id = $1`, [a1]);
   const [{ id: rid }] = await q(`select id from public.site_residents where unit_id = $1 and role = 'kiraci'`, [a1]);
+  // Gelecek ayın önceden yazılmış kaydı: ödenmemişse silinir; dekontu gelmiş olan ve bu ayınki kalır.
+  await q(`insert into public.site_charges (org_id, unit_id, month, kind, amount, status) values ($1, $2, '2099-01', 'kira', 31000, 'open'), ($1, $2, '2099-01', 'ortak_gider', 3100, 'open')`, [avm, a1]);
+  await q(`insert into public.site_charges (org_id, unit_id, month, kind, title, amount, status, receipt_path) values ($1, $2, '2099-02', 'kira', '', 31000, 'open', 'site/x.pdf')`, [avm, a1]);
   await q(`select public.site_tenant_moveout($1, 'eski', $2)`, [rid, { handover_on: '2026-06-30', handover_note: 'Anahtar teslim alındı' }]);
   expect((await q(`select due_day, aidat_due_day from public.site_unit_leases where unit_id = $1`, [a1]))[0]).toEqual({ due_day: 7, aidat_due_day: 12 });
+  expect((await q(`select month from public.site_charges where unit_id = $1 and month >= '2099-01' order by month`, [a1])).map((r) => r.month)).toEqual(['2099-02']);
+  expect(Number((await q(`select count(*) n from public.site_charges where unit_id = $1 and month = '2026-03'`, [a1]))[0].n)).toBe(2);   // geçmiş aylar kalır
   await as(ID.T);
   const [{ ps }] = await q(`select public.my_past_site_periods() ps`);
   const [{ a }] = await q(`select public.site_period_archive($1) a`, [ps[0].id]);
