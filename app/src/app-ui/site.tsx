@@ -272,7 +272,7 @@ function AutoAidat({ d, oid, can, reload }: { d: any; oid: string; can: (p: stri
           <Muted>{commercial
             ? (units.length ? t('{n} birimde kira tanımlı; dövizli kira o günün TCMB satış kuruyla TL’ye çevrilir, KDV ve stopaj sözleşmeye göre.', { n: units.length }) : t('Birimlerde kira tanımlı değil.'))
             : units.length ? t('{n} daire · toplam {sum}', { n: units.length, sum: tl(total) }) : t('Dairelerde aylık aidat tanımlı değil; tutarları Daireler ekranından gir.')}</Muted>
-          <Muted>{t('Kayıt {d} tarihinde yazılır. Hatırlatmalar: son ödemeden 3 gün önce, son gün, 5 ve 15 gün sonra.', { d: day(next.date) })}</Muted>
+          <Muted>{t('Kayıt {d} tarihinde yazılır; ay başına kadar yapılan değişiklikler (yeni kiracı, kira, sözleşme tarihi) kayda kendiliğinden yansır. Hatırlatmalar: son ödemeden 3 gün önce, son gün, 5 ve 15 gün sonra.', { d: day(next.date) })}</Muted>
         </View>
       ) : null}
       {open ? (
