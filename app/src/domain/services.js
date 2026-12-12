@@ -19,7 +19,7 @@ import { toCsv, toXlsx } from './sheet.js';
 import { host } from './host.js';
 import { logCaught } from './logs.js';
 import { toApp } from './nav.js';
-import { iso, t0, parse, fmtFull, monthYear, tl, daysTo, uid, percent } from './util.js';
+import { iso, t0, parse, fmtFull, monthYear, tl, daysTo, uid, percent, LAST_DAY } from './util.js';
 import { formatAddress } from './address.js';
 import { openInspectReport, inspectHtml } from './inspect-html.js';
 import { normalizeIban } from './iban.js';
@@ -790,7 +790,7 @@ export async function submit(type, v){
     const { id } = newProperty({
       name, type:ptype, address, addr: address ? formatAddress(address) : String(fd.get('addr') || '').trim(), area: Number(fd.get('area')) || null,
       company:lessee.company, stopaj:lessee.stopaj,
-      rent: Number(fd.get('rent')) || 0, dueDay: Number(fd.get('due')) || 1,
+      rent: Number(fd.get('rent')) || 0, dueDay: Math.min(LAST_DAY, Math.max(1, Number(fd.get('due')) || 1)),
       dask: ptype === 'Konut' ? nextYear : null,
       tenants: LIVE ? [] : [{ id:uid('t'), name:'Davet bekleniyor', phone, email:'' }]
     });
@@ -956,7 +956,7 @@ export async function submit(type, v){
       p.rentHistory.push({ from: today, amount: newRent, note:t('Elle güncellendi') });
     }
     p.value = Number(fd.get('value')) || null;
-    p.dueDay = Math.min(28, Math.max(1, Number(fd.get('due')) || p.dueDay));
+    p.dueDay = Math.min(LAST_DAY, Math.max(1, Number(fd.get('due')) || p.dueDay));
     p.aidat = Number(fd.get('aidat')) || 0;
     p.aidatPayer = fd.get('aidatPayer');
     p.deposit = Number(fd.get('deposit')) || 0;

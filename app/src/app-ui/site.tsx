@@ -19,7 +19,8 @@ import {
 } from '../domain/site';
 import { loadRates } from '../domain/cpi';
 import { terms, sectorOf } from '../domain/org';
-import { percent, tl, monthYear, fmtFull, parse, mkey, iso } from '../domain/util';
+import { percent, tl, monthYear, fmtFull, parse, mkey, iso, okDueDay, dueDayText } from '../domain/util';
+import { DueDayField } from './due-day';
 import { Button, Chip, Field, PressScale, Text } from '../ui/kit';
 import { Loader } from '../ui/Loader';
 import { fonts, radius, useColors } from '../ui/theme';
@@ -197,19 +198,35 @@ function AutoAidat({ d, oid, can, reload }: { d: any; oid: string; can: (p: stri
   const c = useColors();
   const a = d.auto;
   const [open, setOpen] = useState(false);
-  const [due, setDue] = useState(String(a?.due_day || 10));
+  // Ticari portföy (AVM, depo, GYO): kiracısı olan ve sözleşmesi süren birimlerin kirası ve ortak gideri (sunucu: site_auto_run).
+  // Orada due_day ortak gider günüdür ve yalnız kurumun kira günü (rent_due_day) girilmişse geçerlidir (eski ayarda yoktu).
+  const commercial = isCommercial(d.sector);
+  // Migration odeme_gunu_ay_sonu uygulanmadan (satırda rent_due_day sütunu yokken) ticari panel eski düzende kalır: gün alanı yok.
+  const days = !commercial || !a || 'rent_due_day' in a;
+  const rentDay = commercial ? Number(a?.rent_due_day) || null : null;
+  const commonDay = commercial ? (rentDay ? Number(a?.due_day) || rentDay : null) : null;
+  const [due, setDue] = useState(String(commercial ? (rentDay && commonDay !== rentDay ? commonDay : '') : a?.due_day || 10));
+  const [rent, setRent] = useState(String(rentDay || ''));
   const [err, setErr] = useState<string | null>(null);
   const next = nextAuto(a);
-  // Ticari portföy (AVM, depo, GYO): kiracısı olan ve sözleşmesi süren birimlerin kirası ve ortak gideri (sunucu: site_auto_run).
-  const commercial = isCommercial(d.sector);
   const units = commercial ? d.units.filter((u: any) => Number(u.rent) > 0) : d.units.filter((u: any) => Number(u.aidat) > 0);
+  const noDay = commercial ? units.filter((u: any) => !Number(u.due_day)).length : 0;
   const total = units.reduce((s: number, u: any) => s + Number(u.aidat), 0);
   const manage = can('charges.manage');
   const save = async (enabled: boolean) => {
-    const n = Number(due);
-    if (!(n >= 1 && n <= 28)) { setErr(t('Gün 1 ile 28 arasında olmalı.')); return; }
+    // Kapatırken gün sorulmaz; günler olduğu gibi kalır.
+    if (!enabled || (commercial && !days)) {
+      setErr(null);
+      try { await saveAuto(oid, { enabled, run_day: 1, due_day: a?.due_day || 10 }, a); setOpen(false); reload(); } catch (e) { setErr(humanError(e)); }
+      return;
+    }
+    if (commercial) {
+      if (!okDueDay(rent)) { setErr(t('Kira ödeme gününü seç (1–31 ya da ayın son günü).')); return; }
+      if (due !== '' && !okDueDay(due)) { setErr(t('Ortak gider günü 1 ile 31 arasında olmalı.')); return; }
+    } else if (!okDueDay(due)) { setErr(t('Son ödeme gününü seç (1–31 ya da ayın son günü).')); return; }
     setErr(null);
-    try { await saveAuto(oid, { enabled, run_day: 1, due_day: n }, a); setOpen(false); reload(); } catch (e) { setErr(humanError(e)); }
+    const auto = commercial ? { enabled, run_day: 1, rent_due_day: Number(rent), due_day: due === '' ? Number(rent) : Number(due) } : { enabled, run_day: 1, due_day: Number(due) };
+    try { await saveAuto(oid, auto, a); setOpen(false); reload(); } catch (e) { setErr(humanError(e)); }
   };
   return (
     <Card gap={10}>
@@ -218,14 +235,20 @@ function AutoAidat({ d, oid, can, reload }: { d: any; oid: string; can: (p: stri
           <Row gap={8}><H2>{commercial ? t('Aylık kira ve ortak gider') : t('Aylık aidat')}</H2><Chip tone={a?.enabled ? 'ok' : 'neutral'} label={a?.enabled ? t('Otomatik') : t('Kapalı')} /></Row>
           <Muted>{commercial
             ? (a?.enabled
-              ? t('Kiracısı olan ve sözleşmesi süren her birimin kirası ve ortak gideri her ayın 1’inde kendiliğinden yazılır; vade, sözleşmedeki ödeme günü.')
+              ? (rentDay
+                ? t('Kiracısı olan ve sözleşmesi süren her birimin kirası ve ortak gideri her ayın 1’inde kendiliğinden yazılır. Kira: {rent}. Ortak gider: {common}. Sözleşmesinde başka gün olan birim kendi gününü kullanır.',
+                  { rent: dueDayText(rentDay, true), common: dueDayText(commonDay, true) })
+                : t('Kiracısı olan ve sözleşmesi süren her birimin kirası ve ortak gideri her ayın 1’inde kendiliğinden yazılır; vade, sözleşmedeki ödeme günü.'))
               : t('Otomatik kira kapalı. Açarsan kiracısı olan ve sözleşmesi süren her birimin kirası ve ortak gideri her ay kendiliğinden yazılır.'))
             : a?.enabled
-              ? t('Her dairenin aylık aidatı her ay kendiliğinden yazılır; son ödeme günü ayın {due}’i.', { due: a.due_day })
+              ? t('Her dairenin aylık aidatı her ay kendiliğinden yazılır; son ödeme: {due}.', { due: dueDayText(a.due_day, true) })
               : t('Otomatik aidat kapalı. Açarsan her dairenin aylık aidatı her ay kendiliğinden yazılır.')}</Muted>
         </View>
         {manage && !open ? <Button kind={a?.enabled ? 'ghost' : 'primary'} title={a?.enabled ? t('Değiştir') : commercial ? t('Otomatik kirayı aç') : t('Otomatik aidatı aç')} onPress={() => setOpen(true)} /> : null}
       </Row>
+      {commercial && days && a?.enabled && !rentDay && noDay ? (
+        <Note warn>{t('Kira ödeme günü seçilmemiş: sözleşmesinde gün olmayan {n} birimde vade ayın son günü oluyor. Değiştir’e basıp günü seç.', { n: noDay })}</Note>
+      ) : null}
       {a?.enabled && next ? (
         <View style={{ backgroundColor: c.surface2, borderRadius: radius.md, padding: 12, gap: 2 }}>
           <Text v="small" style={{ fontFamily: fonts.bodyBold }}>{commercial ? t('Sonraki kira: {month}', { month: monthYear(String(next.date).slice(0, 7)) })
@@ -238,8 +261,14 @@ function AutoAidat({ d, oid, can, reload }: { d: any; oid: string; can: (p: stri
       ) : null}
       {open ? (
         <Stack gap={10}>
-          {commercial ? <Muted>{t('Tutar her birimin sözleşmesindeki kira ve ortak gider avansıdır; vade sözleşmedeki ödeme günü. Ciro farkı onaydan sonra ayrıca yazılır. Aynı ay elle oluşturulmuş kayıt varsa ikinci kez yazılmaz.')}</Muted> : <>
-          <View style={{ maxWidth: 220 }}><MoneyField label={t('Son ödeme günü (1–28)')} value={due} decimals={0} onChange={(x) => setDue(x.slice(0, 2))} /></View>
+          {commercial && !days ? <Muted>{t('Kiracısı olan ve sözleşmesi süren her birimin kirası ve ortak gideri her ayın 1’inde kendiliğinden yazılır; vade, sözleşmedeki ödeme günü.')}</Muted> : commercial ? <>
+            <Row gap={12} wrap align="flex-start">
+              <View style={{ flexGrow: 1, flexBasis: 200, maxWidth: 280 }}><DueDayField label={t('Kira ödeme günü')} value={rent} onChange={setRent} placeholder="5" /></View>
+              <View style={{ flexGrow: 1, flexBasis: 200, maxWidth: 280 }}><DueDayField label={t('Ortak gider (aidat) ödeme günü')} value={due} onChange={setDue} fallback={okDueDay(rent) ? Number(rent) : null} placeholder={rent || '5'} /></View>
+            </Row>
+            <Muted>{t('Tüm birimler bu günleri kullanır; farklı gün isteyen birim için sözleşmesinde ayrı gün gir. Tutar her birimin sözleşmesindeki kira ve ortak gider avansıdır. Ciro farkı onaydan sonra ayrıca yazılır. Aynı ay elle oluşturulmuş kayıt varsa ikinci kez yazılmaz.')}</Muted>
+          </> : <>
+          <View style={{ maxWidth: 280 }}><DueDayField label={t('Son ödeme günü')} value={due} onChange={setDue} /></View>
           <Muted>{t('Tutar her dairenin kendi aylık aidatıdır (Daireler ekranı). Yakıt, demirbaş gibi tek seferlik toplamaları aşağıdaki Ek ödeme iste ile istersin.')}</Muted>
           </>}
           <Err e={err} />
@@ -294,7 +323,7 @@ function Charges({ d, oid, can, reload, seed }: { d: any; oid: string; can: (p: 
   const submit = async () => {
     setErr(null); setMsg(null); setBusy(true);
     try {
-      const n = await createCharges(oid, { month, kind, title: title.trim(), mode, value: Number(String(value).replace(',', '.')) || 0, units: d.units, existing: d.charges, fx: fxNum });
+      const n = await createCharges(oid, { month, kind, title: title.trim(), mode, value: Number(String(value).replace(',', '.')) || 0, units: d.units, existing: d.charges, fx: fxNum, auto: d.auto });
       setMsg(n ? (commercial ? t('{n} birime eklendi.', { n }) : t('{n} daireye eklendi.', { n }))
         : commercial ? t('Bu ay ve tür için tüm birimlerde zaten var.') : t('Bu ay ve tür için tüm dairelerde zaten var.'));
       // Aynı ödeme ikinci kez istenmesin: tutar ve başlık temizlenir.
@@ -806,7 +835,7 @@ function Turnovers({ d, can, reload }: { d: any; can: (p: string) => boolean; re
             </Row>
             {can('charges.manage') && x.status === 'reported' ? (
               <Row gap={8} wrap align="flex-end">
-                <Button title={t('Onayla')} disabled={!ready} onPress={() => act(() => decideTurnover(x, true, { unit: u, fx: fxNum }))} />
+                <Button title={t('Onayla')} disabled={!ready} onPress={() => act(() => decideTurnover(x, true, { unit: u, fx: fxNum, auto: d.auto }))} />
                 <View style={{ flexGrow: 1, flexBasis: 200 }}><Field label={t('Red gerekçesi')} value={why[x.id] || ''} onChangeText={(v) => setWhy({ ...why, [x.id]: v })} maxLength={200} /></View>
                 <Button kind="ghost" title={t('Reddet')} disabled={!(why[x.id] || '').trim()} onPress={() => act(() => decideTurnover(x, false, { reason: why[x.id] }))} />
               </Row>

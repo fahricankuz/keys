@@ -22,7 +22,8 @@ import { finishTenancy } from './tenancy';
 import { can, isTeam, memberRole, roleLabel } from '../domain/team';
 import { TeamInviteSheet, TeamShareSheet, TeamMemberSheet } from './team';
 import { toApp } from '../domain/nav';
-import { tl, fmtFull, monthYear, parse, iso, t0, ago } from '../domain/util';
+import { tl, fmtFull, monthYear, parse, iso, t0, ago, okDueDay } from '../domain/util';
+import { DueDayField } from './due-day';
 import { Button, Chip, Field, PressScale, Text } from '../ui/kit';
 import PasswordRules from '../auth/PasswordRules';
 import { pwReady } from '../domain/sifre';
@@ -763,6 +764,7 @@ function LesseeFields({ v, set, p }: { v: any; set: (k: string, x: any) => void;
 
 function AddPropSheet({ close }: { close: () => void }) {
   const [areaErr, setAreaErr] = useState('');
+  const [dueErr, setDueErr] = useState('');
   const { v, set } = useVals({ type: ui.newPropType || 'Konut', name: '', address: emptyAddress(), area: '', rent: '', due: '1', phone: '', tenantKind: TENANT_KINDS[0], coName: '', coTaxNo: '', coTaxOffice: '', stopaj: true });
   const [err, setErr] = useState('');
   const ph: any = { Konut: t('Ör. Kadıköy 3+1'), Ofis: t('Ör. Levent ofis'), Mağaza: t('Ör. Bağdat Cd. mağaza'), Depo: t('Ör. Hadımköy depo') };
@@ -775,12 +777,12 @@ function AddPropSheet({ close }: { close: () => void }) {
       <AddressFields value={v.address} onChange={(a) => set('address', a)} />
       <H2>{t('Kira')}</H2>
       <Row align="flex-start"><View style={{ flex: 1 }}><NumField label={t('Alan (m², zorunlu)')} v={v} set={set} k="area" /></View><View style={{ flex: 1 }}><NumField label={t('Aylık kira (₺)')} v={v} set={set} k="rent" /></View></Row>
-      <NumField label={t('Ödeme günü')} v={v} set={set} k="due" />
+      <DueDayField label={t('Ödeme günü')} value={String(v.due ?? '')} onChange={(x) => set('due', x)} error={dueErr} />
       {v.type !== 'Konut' ? <LesseeFields v={v} set={set} /> : null}
       <Text2 label={t('Kiracının telefonu')} v={v} set={set} k="phone" keyboardType="phone-pad" placeholder="05__ ___ __ __" />
       <Muted>{t('Kaydettiğinde kiracıya WhatsApp ile davet linki hazırlanır; katıldığında mülk iki taraflı panele dönüşür.')}</Muted>
       {areaErr ? <Text v="small" color="#A8231F">{areaErr}</Text> : null}
-      <Actions onCancel={close} submitLabel={t('Kaydet ve davet et')} onSubmit={async () => { if (!v.name.trim()) { setErr(t('Mülk adı gerekli.')); return; } if (!(Number(String(v.area).replace(',', '.')) > 0)) { setAreaErr(t('Alanı (m²) yaz.')); return; } await submit('addProp', v); }} />
+      <Actions onCancel={close} submitLabel={t('Kaydet ve davet et')} onSubmit={async () => { if (!v.name.trim()) { setErr(t('Mülk adı gerekli.')); return; } if (!(Number(String(v.area).replace(',', '.')) > 0)) { setAreaErr(t('Alanı (m²) yaz.')); return; } if (!okDueDay(v.due)) { setDueErr(t('Ödeme günü 1 ile 31 arasında olmalı (31: ayın son günü).')); return; } setDueErr(''); await submit('addProp', v); }} />
     </Stack>
   );
 }
@@ -788,6 +790,7 @@ function AddPropSheet({ close }: { close: () => void }) {
 function EditPropSheet({ pid, close }: { pid?: string; close: () => void }) {
   const p = propOf(pid);
   const [areaErr, setAreaErr] = useState('');
+  const [dueErr, setDueErr] = useState('');
   const { v, set } = useVals({
     name: p.name, address: p.address || { ...emptyAddress(), note: p.addr || '' }, type: p.type, area: p.area ? String(p.area) : '', rent: String(p.rent), due: String(p.dueDay),
     tenantKind: p.company ? TENANT_KINDS[1] : TENANT_KINDS[0], coName: p.company?.name || '', coTaxNo: p.company?.taxNo || '', coTaxOffice: p.company?.taxOffice || '', stopaj: !p.company || p.stopaj,
@@ -802,7 +805,7 @@ function EditPropSheet({ pid, close }: { pid?: string; close: () => void }) {
       <AddressFields value={v.address} onChange={(a) => set('address', a)} />
       <Choice label={t('Mülk tipi')} options={PROP_TYPES} v={v} set={set} k="type" render={t} />
       <Row align="flex-start"><View style={{ flex: 1 }}><NumField label={t('Alan (m², zorunlu)')} v={v} set={set} k="area" /></View><View style={{ flex: 1 }}><NumField label={p.stopaj ? t('Aylık brüt kira (₺)') : t('Aylık kira (₺)')} v={v} set={set} k="rent" /></View></Row>
-      <NumField label={t('Ödeme günü')} v={v} set={set} k="due" />
+      <DueDayField label={t('Ödeme günü')} value={String(v.due ?? '')} onChange={(x) => set('due', x)} error={dueErr} />
       <LesseeFields v={v} set={set} p={p} />
       <Row align="flex-start"><View style={{ flex: 1 }}><NumField label={t('Aidat (₺)')} v={v} set={set} k="aidat" /></View></Row>
       <Choice label={t('Aidatı ödeyen')} options={['Kiracı', 'Mülk sahibi']} v={v} set={set} k="aidatPayer" render={t} />
@@ -818,7 +821,7 @@ function EditPropSheet({ pid, close }: { pid?: string; close: () => void }) {
       <DateField label={isCommercial(p) ? t('DASK bitişi (varsa)') : t('DASK bitişi')} v={v} set={set} k="dask" />
       {isCommercial(p) ? <Muted>{t('DASK yalnızca konutta zorunludur. İşyeri sigortasını Belgeler’e bitiş tarihiyle yüklersen hatırlatma kurulur.')}</Muted> : null}
       {areaErr ? <Text v="small" color="#A8231F">{areaErr}</Text> : null}
-      <Actions onCancel={close} submitLabel={t('Kaydet')} onSubmit={() => { if (!(Number(String(v.area).replace(',', '.')) > 0)) { setAreaErr(t('Alanı (m²) yaz.')); return; } if (String(v.bankIban || '').trim() && !validIban(v.bankIban)) { setAreaErr(t('IBAN geçersiz. TR ile başlayan 26 karakteri kontrol et.')); return; } submit('editProp', { ...v, pid: p.id }); }} />
+      <Actions onCancel={close} submitLabel={t('Kaydet')} onSubmit={() => { if (!(Number(String(v.area).replace(',', '.')) > 0)) { setAreaErr(t('Alanı (m²) yaz.')); return; } if (!okDueDay(v.due)) { setDueErr(t('Ödeme günü 1 ile 31 arasında olmalı (31: ayın son günü).')); return; } setDueErr(''); if (String(v.bankIban || '').trim() && !validIban(v.bankIban)) { setAreaErr(t('IBAN geçersiz. TR ile başlayan 26 karakteri kontrol et.')); return; } submit('editProp', { ...v, pid: p.id }); }} />
       {S.order.length > 1 ? <Button kind="quiet" block title={t('Bu mülkü kaldır')} onPress={() => act('removeProp', { pid: p.id })} /> : null}
     </Stack>
   );

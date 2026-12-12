@@ -52,7 +52,7 @@ test('Kurumlar: master adına mülk eklenir; sözleşme adedi dolunca uyarır ve
   await page.getByLabel('Mülk adı').fill('Mağaza 12');
   await page.getByRole('checkbox', { name: 'Mağaza' }).click();
   await page.getByLabel('Aylık kira').fill('42000');
-  await page.getByLabel('Ödeme günü (1-28)').fill('5');
+  await page.getByLabel('Ödeme günü', { exact: true }).fill('5');
   await page.getByRole('button', { name: 'Mülk ekle' }).last().click();
   await expect(page.getByText('Mülk eklendi.')).toBeVisible();
   await expect(page.getByText('2 mülk ekli')).toBeVisible();

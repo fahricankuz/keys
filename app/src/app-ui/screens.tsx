@@ -13,7 +13,7 @@ import { can, canAny, isOwnerOf, isTeam } from '../domain/team';
 import { t, locale } from '../domain/i18n';
 import { act } from '../domain/services';
 import { access, trialDaysLeft, hasFeature, planLabel } from '../domain/billing';
-import { tl, fmt, fmtFull, monthYear, monthName, parse, t0, iso, daysTo, up, percent, mkey, addM } from '../domain/util';
+import { tl, fmt, fmtFull, monthYear, monthName, parse, t0, iso, daysTo, up, percent, mkey, addM, dueDayText } from '../domain/util';
 import { Button, Chip, PressScale, Text } from '../ui/kit';
 import { fonts, radius, useBreakpoint, useColors } from '../ui/theme';
 import {
@@ -422,7 +422,7 @@ export function PropDetail({ pid, sub = 'ozet' }: { pid: string; sub?: string })
             <KV k={t('Stopaj ({pct}) · kiracı öder', { pct: percent(stopajRate(new Date().getFullYear()) * 100) })} v={'− ' + tl(p.rent - expectedAt(p, iso(t0())))} />
             <KV k={t('Hesaba geçen')} v={tl(expectedAt(p, iso(t0())))} />
           </> : null}
-          <KV k={t('Ödeme günü')} v={t('Her ayın {n}’i', { n: p.dueDay })} />
+          <KV k={t('Ödeme günü')} v={dueDayText(p.dueDay)} />
           <KV k={t('Aidat')} v={tl(p.aidat) + ' · ' + t(p.aidatPayer)} />
           <KV k={t('Depozito')} v={depText} />
           <KV k={t('Sözleşme bitişi')} v={fmtFull(parse(p.contractEnd))} />

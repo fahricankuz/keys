@@ -345,7 +345,6 @@ export const EN = {
   'Henüz mülk yok': 'No properties yet',
   'Henüz olay yok.': 'No events yet.',
   'Henüz teklif yok. Ustalardan aldığın fiyatları ekleyip karşılaştırabilirsin.': 'No quotes yet. Add prices from tradespeople to compare them.',
-  'Her ayın {n}’i': 'Day {n} of each month',
   'Her ekranın kendi adresi var; bağlantıyı paylaşınca aynı ekran açılır.': 'Every screen has its own address; sharing the link opens the same screen.',
   'Her mülkün kendi ödeme, talep, mesaj, belge ve tutanak bölümü var. Üstteki şeritten bölümler arasında geçebilirsin.': 'Each property has its own payments, requests, messages, documents and reports. Switch sections from the strip at the top.',
   'Hesaba geçen': 'Received',

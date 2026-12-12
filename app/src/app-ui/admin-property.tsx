@@ -10,6 +10,8 @@ import { fonts, useColors } from '../ui/theme';
 import { Card, H2, Muted, Row } from './blocks';
 import { Pill } from './org';
 import { MoneyField } from './forms';
+import { DueDayField } from './due-day';
+import { okDueDay } from '../domain/util';
 
 const TYPES = ['Konut', 'Ofis', 'Mağaza', 'Depo'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -26,7 +28,7 @@ export function AddProperty({ owner, count, limit, done }: { owner: { id: string
     if (f.name.trim().length < 2) { setErr(t('Mülk adını yaz.')); return; }
     if ((f.start && !DATE.test(f.start)) || (f.end && !DATE.test(f.end))) { setErr(t('Tarihleri YYYY-AA-GG biçiminde yaz.')); return; }
     const due = Number(f.due || 1);
-    if (!Number.isInteger(due) || due < 1 || due > 28) { setErr(t('Ödeme günü 1 ile 28 arasında olmalı.')); return; }
+    if (!okDueDay(due)) { setErr(t('Ödeme günü 1 ile 31 arasında olmalı (31: ayın son günü).')); return; }
     setBusy(true);
     try {
       const r = await adminAddProperty(owner.id, { name: f.name, addr: f.addr, prop_type: f.type, rent: f.rent.replace(',', '.'), due_day: due,
@@ -49,7 +51,7 @@ export function AddProperty({ owner, count, limit, done }: { owner: { id: string
       </View>
       <Row gap={10} wrap>
         <View style={{ flexGrow: 1, flexBasis: 150 }}><MoneyField label={t('Aylık kira')} value={f.rent} onChange={set('rent')} /></View>
-        <View style={{ flexGrow: 1, flexBasis: 150 }}><Field label={t('Ödeme günü (1-28)')} value={f.due} onChangeText={set('due')} keyboardType="numeric" /></View>
+        <View style={{ flexGrow: 1, flexBasis: 180 }}><DueDayField label={t('Ödeme günü')} value={f.due} onChange={set('due')} /></View>
         <View style={{ flexGrow: 1, flexBasis: 150 }}><MoneyField label={t('Depozito')} value={f.deposit} onChange={set('deposit')} /></View>
       </Row>
       <Row gap={10} wrap>

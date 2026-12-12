@@ -57,7 +57,8 @@ Ekranlar sektörün diliyle konuşur (sitede *aidat*, *sakin*, *daire*; AVM'de *
       (sözcükler sektöre göre: mağaza, depo, birim). Birim sözleşmesi: aylık kira ve para birimi (TL/USD/EUR), ciro kirası oranı,
       başlangıç/bitiş, yıllık artış (TÜFE 12 aylık ortalama / sabit oran / yok), KDV ya da stopaj, ödeme günü, ortak gider avansı.
       Tahakkuk türleri kira, ortak alan gideri, ciro farkı, özel toplama; kira tahakkukunda döviz kuru girilir (asıl tutar ve kur
-      saklanır), vade sözleşmedeki ödeme günü. Ciro: kiracı "Mağazam" ekranından aylık ciroyu bildirir, yönetim onaylayınca cironun
+      saklanır), vade sözleşmedeki ödeme günü; sözleşmede gün yoksa otomatik kira panelindeki kurum günü (kira ve ortak gider ayrı;
+      1–31, 31 = ayın son günü, gün o ayda yoksa ay sonu; migration `odeme_gunu_ay_sonu`). Ciro: kiracı "Mağazam" ekranından aylık ciroyu bildirir, yönetim onaylayınca cironun
       %'si sabit kirayı aşarsa fark o ayın "ciro farkı" tahakkuku olur. Kira artışları: yıldönümü gelen sözleşmeler önerilen tutarla
       listelenir, uygulanınca `site_rent_changes`'e yazılır. Özet: doluluk (birim ve m²), 90 günde biten sözleşmeler, boş birimler,
       kira ağırlıklı kalan süre (WALT). Giderler m²'ye göre ortak alan gideri olarak dağıtılır. Hatırlatma, rapor e-postası ve bildirimler

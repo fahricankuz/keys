@@ -11,7 +11,8 @@ import { saveUnit, deleteUnit, renameBlock, unitLabel, isCommercial, inviteState
 import { templateCsv, templateXlsx, readTable } from '../domain/importer';
 import { unitColumns, validateUnits, importUnitItems } from '../domain/unit-import';
 import { pickTable } from './media';
-import { tl, fmtFull, parse, match } from '../domain/util';
+import { tl, fmtFull, parse, match, okDueDay, unitDueDay, LAST_DAY } from '../domain/util';
+import { DueDayField } from './due-day';
 import { Button, Chip, Field, PressScale, Text } from '../ui/kit';
 import { fonts, radius, useBreakpoint, useColors } from '../ui/theme';
 import { LinkBtn, Card, Empty, H2, Muted, Note, Row, Seg, Stack } from './blocks';
@@ -58,10 +59,10 @@ function FlatForm({ u, oid, done }: { u: any; oid: string; done: () => void }) {
 }
 
 /** Ticari birimin kira sözleşmesi: kira ve para birimi, ciro oranı, başlangıç/bitiş, artış, KDV/stopaj, ödeme günü, ortak gider avansı. */
-function LeaseForm({ u, oid, done }: { u: any; oid: string; done: () => void }) {
+function LeaseForm({ u, oid, auto, done }: { u: any; oid: string; auto: any; done: () => void }) {
   const str = (v: any) => (v == null ? '' : String(v));
   const [f, setF] = useState<any>({ rent: str(u.rent), currency: u.currency || 'TRY', turnover_rate: str(u.turnover_rate), lease_start: str(u.lease_start), lease_end: str(u.lease_end),
-    index_kind: u.index_kind || 'tufe', index_rate: str(u.index_rate), vat: !!u.vat, stopaj: !!u.stopaj, due_day: str(u.due_day), aidat: str(u.aidat), area: str(u.area),
+    index_kind: u.index_kind || 'tufe', index_rate: str(u.index_rate), vat: !!u.vat, stopaj: !!u.stopaj, due_day: str(u.due_day), aidat_due_day: str(u.aidat_due_day), aidat: str(u.aidat), area: str(u.area),
     deposit_amount: str(u.deposit_amount), deposit_currency: u.deposit_currency || 'TRY', deposit_kind: u.deposit_kind || 'nakit', deposit_on: str(u.deposit_on),
     deposit_bank: str(u.deposit_bank), deposit_until: str(u.deposit_until), deposit_returned_on: str(u.deposit_returned_on), deposit_returned: str(u.deposit_returned),
     deposit_cut_reason: str(u.deposit_cut_reason) });
@@ -79,8 +80,15 @@ function LeaseForm({ u, oid, done }: { u: any; oid: string; done: () => void }) 
         <View style={{ flexGrow: 1, flexBasis: 120 }}><MoneyField label={t('m² (zorunlu)')} value={f.area} onChange={num('area')} /></View>
         <View style={{ flexGrow: 1, flexBasis: 120 }}><Field label={t('Ciro kirası (%)')} value={f.turnover_rate} onChangeText={num('turnover_rate')} keyboardType="decimal-pad" placeholder={t('yoksa boş')} /></View>
         <View style={{ flexGrow: 1, flexBasis: 140 }}><MoneyField label={t('Ortak gider avansı (₺/ay)')} value={f.aidat} onChange={num('aidat')} /></View>
-        <View style={{ flexGrow: 1, flexBasis: 110 }}><Field label={t('Ödeme günü')} value={f.due_day} onChangeText={(v) => setF({ ...f, due_day: v.replace(/\D/g, '').slice(0, 2) })} keyboardType="number-pad" placeholder="5" /></View>
       </Row>
+      {/* Ödeme günleri isteğe bağlı: boşsa kurumun günü (otomatik kira panelinde seçilir), ortak giderde o da yoksa kira günü. */}
+      <Row gap={10} wrap align="flex-start">
+        <View style={{ flexGrow: 1, flexBasis: 200 }}><DueDayField label={t('Kira ödeme günü')} value={f.due_day} onChange={(v) => setF({ ...f, due_day: v })}
+          fallback={unitDueDay(null, 'kira', auto)} placeholder={unitDueDay(null, 'kira', auto) ? '' : '5'} /></View>
+        <View style={{ flexGrow: 1, flexBasis: 200 }}><DueDayField label={t('Ortak gider ödeme günü')} value={f.aidat_due_day} onChange={(v) => setF({ ...f, aidat_due_day: v })}
+          fallback={unitDueDay({ due_day: f.due_day }, 'ortak_gider', auto)} /></View>
+      </Row>
+      {!f.due_day && !unitDueDay(null, 'kira', auto) ? <Muted>{t('Kurumun kira ödeme günü seçilmemiş; bu birimde gün girmezsen vade ayın son günü olur.')}</Muted> : null}
       <Row gap={10} wrap align="flex-end">
         <View style={{ flexGrow: 1, flexBasis: 160 }}><DateInput label={t('Sözleşme başlangıcı')} value={f.lease_start} onChange={(v) => setF({ ...f, lease_start: v })} optional /></View>
         <View style={{ flexGrow: 1, flexBasis: 160 }}><DateInput label={t('Sözleşme bitişi')} value={f.lease_end} onChange={(v) => setF({ ...f, lease_end: v })} optional /></View>
@@ -125,8 +133,12 @@ function LeaseForm({ u, oid, done }: { u: any; oid: string; done: () => void }) 
       <Row wrap>
         <Button title={t('Sözleşmeyi kaydet')} disabled={!(Number(String(f.area).replace(',', '.')) > 0)} onPress={async () => {
           if (![f.lease_start, f.lease_end, f.deposit_on, f.deposit_until, f.deposit_returned_on].every(okDate)) { setErr(t('Tarihleri YYYY-AA-GG biçiminde yaz.')); return; }
+          if ([f.due_day, f.aidat_due_day].some((v) => v !== '' && !okDueDay(v))) { setErr(t('Ödeme günü 1 ile 31 arasında olmalı (31: ayın son günü).')); return; }
           setErr(null);
-          try { await saveUnit(oid, { ...u, ...f }); done(); } catch (e) { setErr(humanError(e)); }
+          // Ortak gider günü sütunu migration odeme_gunu_ay_sonu ile gelir; öncesinde (satırda sütun yokken) boş alan gönderilmez.
+          const row: any = { ...u, ...f };
+          if (!('aidat_due_day' in u) && f.aidat_due_day === '') delete row.aidat_due_day;
+          try { await saveUnit(oid, row); done(); } catch (e) { setErr(humanError(e)); }
         }} />
         <Button kind="quiet" title={t('Vazgeç')} onPress={done} />
       </Row>
@@ -175,8 +187,13 @@ function UnitRow({ u, d, oid, org, can, reload, first }: { u: any; d: any; oid: 
   const act = async (fn: () => Promise<any>) => { setErr(null); try { await fn(); reload(); } catch (e) { setErr(humanError(e)); } };
   const label = unitLabel(u);
   const sheet = (person?: any) => host.openSheet('site-kisi', { oid, org, unit: u, commercial, person, manage: can('residents.manage'), reload });
+  // Ödeme günü: birimin kendi günü, yoksa kurumun günü (otomatik kira paneli); hiç yoksa vade ay sonu, listede uyarı.
+  const rentDay = commercial ? unitDueDay(u, 'kira', d.auto) : null, commonDay = commercial ? unitDueDay(u, 'ortak_gider', d.auto) : null;
+  const dayShort = (n: number) => (n === LAST_DAY ? t('ay sonu') : String(n));
+  const dueText = rentDay ? (Number(u.aidat) > 0 && commonDay !== rentDay
+    ? t('Vade: kira {r}, ortak gider {o}', { r: dayShort(rentDay), o: dayShort(commonDay as number) }) : t('Vade: {r}', { r: dayShort(rentDay) })) : '';
   const sub = (commercial
-    ? [u.area ? u.area + ' m²' : '', u.lease_end ? t('Bitiş') + ' ' + day(u.lease_end) : '', u.turnover_rate ? t('Ciro %{n}', { n: u.turnover_rate }) : '',
+    ? [u.area ? u.area + ' m²' : '', dueText, u.lease_end ? t('Bitiş') + ' ' + day(u.lease_end) : '', u.turnover_rate ? t('Ciro %{n}', { n: u.turnover_rate }) : '',
        Number(u.deposit_amount) > 0 ? t('Depozito') + ' ' + money(u.deposit_amount, u.deposit_currency) + ' (' + depositKindLabel(u.deposit_kind)
          + (u.deposit_kind === 'teminat' && u.deposit_until ? ', ' + t('bitiş {d}', { d: day(u.deposit_until) }) : '') + ')'
          + (u.deposit_returned_on ? ' · ' + t('iade edildi') : '') : '']
@@ -206,6 +223,7 @@ function UnitRow({ u, d, oid, org, can, reload, first }: { u: any; d: any; oid: 
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: phone ? undefined : 1, minWidth: 0 }}>
             <Text v="body" numberOfLines={1} style={{ fontFamily: fonts.bodyXBold, flexShrink: 1 }}>{label}</Text>
             {!(Number(u.area) > 0) ? <Chip tone="warn" label={t('m² eksik')} /> : null}
+            {commercial && Number(u.rent) > 0 && !rentDay ? <Chip tone="warn" label={t('Ödeme günü yok')} /> : null}
             {u.sector === 'site' && Number(u.area) > 1000 ? <Chip tone="warn" label={t('m² çok büyük, kontrol et')} /> : null}
             {shifted ? <Chip tone="warn" label={shiftLabel} /> : null}
             {phone ? <View style={{ flex: 1 }} /> : null}
@@ -237,7 +255,7 @@ function UnitRow({ u, d, oid, org, can, reload, first }: { u: any; d: any; oid: 
               if (await host.ask({ title: t('{x} silinsin mi?', { x: label }), body: t('Aidat ve ödeme kayıtları da silinir. Bu işlem geri alınamaz.'), ok: t('Sil'), danger: true })) act(() => deleteUnit(u.id));
             }} /> : null}
           </View>
-          {edit ? (commercial ? <LeaseForm u={u} oid={oid} done={() => { setEdit(false); reload(); }} />
+          {edit ? (commercial ? <LeaseForm u={u} oid={oid} auto={d.auto} done={() => { setEdit(false); reload(); }} />
             : <FlatForm u={u} oid={oid} done={() => { setEdit(false); reload(); }} />) : null}
           <LeaseHistory unitId={u.id} />
           <Err e={err} />
