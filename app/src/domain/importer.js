@@ -219,7 +219,7 @@ export function validate(rows, existing = [], today = new Date().toISOString().s
     if (rent == null) err('Kira boş'); else if (!(rent > 0)) err('Kira sıfırdan büyük bir sayı olmalı');
     const dd = num(get('dueDay'));
     const dueDay = dd == null ? 1 : dd;
-    if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 28) err('Ödeme günü 1 ile 28 arasında olmalı');
+    if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) err('Ödeme günü 1 ile 31 arasında olmalı (31: ayın son günü)');
     const number = (k, label) => {
       const n = num(get(k));
       if (Number.isNaN(n) || (n != null && n < 0)){ err('{col} sayı olmalı', { col: label }); return null; }

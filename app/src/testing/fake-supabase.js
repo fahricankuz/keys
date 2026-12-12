@@ -4,6 +4,7 @@
 // (tests/sql.spec.mjs); burada yalnızca istemcinin akışları doğrulanır.
 
 import { SYSTEM_KINDS } from '../domain/system-message.js';
+import { dueIso } from '../domain/util.js';
 
 const KEY = '__fakedb';
 const TABLES = ['profiles','properties','property_shared','memberships','invites','payments','rent_history',
@@ -893,8 +894,7 @@ export function createClient(url, key, opts){
         const T = db.tables, p = T.properties.find(x => x.id === args.pid);
         if (!p || roleIn(db, me, args.pid) !== 'tenant') return { data:null, error:{ message:'Yalnız mülkün kiracısı belge alabilir', code:'42501' } };
         if (args.from_month > args.to_month) return { data:null, error:{ message:'Dönem geçersiz', code:'22023' } };
-        const due = Math.min(28, Math.max(1, Number(p.due_day) || 1));
-        const onTime = (r) => !!r.paid_on && r.paid_on <= r.month + '-' + String(due).padStart(2, '0');
+        const onTime = (r) => !!r.paid_on && r.paid_on <= dueIso(r.month, p.due_day);   // public.due_in: gün o ayda yoksa ay sonu
         const rows = T.payments.filter(y => y.property_id === p.id && (y.kind || 'kira') === 'kira' && y.status === 'approved' && y.month >= args.from_month && y.month <= args.to_month)
           .sort((a, b) => a.month.localeCompare(b.month)).map(y => ({ month:y.month, amount:Number(y.amount), paid_on:y.paid_on || null, on_time:onTime(y) }));
         const pr = T.profiles.find(x => x.id === me) || {}, lp = T.profiles.find(x => x.id === p.owner_id) || {};
@@ -1266,8 +1266,8 @@ export function createClient(url, key, opts){
           let c = T.rent_certificates.find(r => r.kind === 'karne' && r.tenancy_id === x.id && r.tenant_id === me);
           if (!c){
             const p = T.properties.find(y => y.id === x.property_id) || {}, lp = T.profiles.find(y => y.id === p.owner_id) || {};
-            const due = Math.min(28, Math.max(1, Number(p.due_day) || 1)), fm = String(x.started_on).slice(0, 7), um = String(x.ended_on).slice(0, 7);
-            const delay = (y) => (y.paid_on ? Math.round((Date.parse(y.paid_on) - Date.parse(y.month + '-' + String(due).padStart(2, '0'))) / 86400000) : 0);
+            const fm = String(x.started_on).slice(0, 7), um = String(x.ended_on).slice(0, 7);
+            const delay = (y) => (y.paid_on ? Math.round((Date.parse(y.paid_on) - Date.parse(dueIso(y.month, p.due_day))) / 86400000) : 0);
             const rows = T.payments.filter(y => y.property_id === p.id && (y.kind || 'kira') === 'kira' && y.status === 'approved' && y.month >= fm && y.month <= um)
               .sort((a, b) => a.month.localeCompare(b.month)).map(y => ({ month:y.month, amount:Number(y.amount), paid_on:y.paid_on || null, on_time:!!y.paid_on && delay(y) <= 0, delay:Math.max(0, delay(y)) }));
             const late = rows.filter(r => r.delay > 0), ontime = rows.filter(r => r.on_time).length;

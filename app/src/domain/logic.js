@@ -4,7 +4,7 @@ import { t } from './i18n.js';
 import { depositRefund, rentAtStart } from './deposit.js';
 import { S, ui, STEPS, isCommercial } from './state.js';
 import { stopajRate } from './tax.js';
-import { t0, iso, add, addM, mkey, between, daysTo, parse, fmt, fmtFull, monthName, monthYear, tl, match } from './util.js';
+import { t0, iso, add, addM, mkey, dueIn, dueIso, between, daysTo, parse, fmt, fmtFull, monthName, monthYear, tl, match } from './util.js';
 
 export function P(id){ return S.props[id]; }
 export function role(){ return ui.role; }
@@ -35,7 +35,7 @@ export function statusOf(p, key){
     (ayın 25'inde başlayan sözleşme için 5'i vadeli ilk kira, başlangıçta gecikmiş görünmez). */
 export function dueDate(p, key){
   const d = parse(key+'-01');
-  let due = new Date(d.getFullYear(), d.getMonth(), p.dueDay);
+  let due = dueIn(d.getFullYear(), d.getMonth(), p.dueDay);
   if (p.startDate){
     const s = parse(p.startDate);
     if (mkey(s) === key && s > due) due = s;
@@ -74,7 +74,7 @@ export function rentAt(p, when){
   const hist = (p.rentHistory || []).slice().sort((a, b) => a.from < b.from ? -1 : 1);
   if (!hist.length) return p.rent;
   // Ay anahtarı verilmişse o ayın vade gününe bakılır.
-  const date = String(when).length === 7 ? when + '-' + String(p.dueDay).padStart(2, '0') : String(when);
+  const date = String(when).length === 7 ? dueIso(when, p.dueDay) : String(when);
   let amount = hist[0].amount;
   for (const h of hist) if (h.from <= date) amount = h.amount;
   return amount;

@@ -62,7 +62,7 @@ test('AVM: mağaza ve sözleşme, döviz kira tahakkuku, ciro bildirimi ve fark�
   await page.getByRole('button', { name: /^Zemin kat · Z-12 · / }).click();          // satır dokununca açılır
   await page.getByRole('button', { name: 'Sözleşmeyi düzenle' }).click();
   await page.getByLabel('Ciro kirası (%)').fill('8');
-  await page.getByLabel('Ödeme günü').fill('5');
+  await page.getByLabel('Kira ödeme günü').fill('5');
   await pickDate(page, 'Sözleşme başlangıcı', start);
   await page.getByRole('checkbox', { name: 'Sabit oran' }).click();
   await page.getByLabel('Yıllık artış oranı (%)').fill('25');

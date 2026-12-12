@@ -11,7 +11,7 @@ import { client, live, storeFile, inviteLink, inviteRejected } from './backend.j
 import { waLink } from './wa.js';
 import { storedPath } from './mapping.js';
 import { emit, S, ui } from './state.js';
-import { iso, mkey, match } from './util.js';
+import { iso, mkey, match, dueIn, dueIso, unitDueDay, LAST_DAY } from './util.js';
 import { CONFIG } from './config.js';
 import { amountIn, chargeIn } from './fx-report.js';
 import { normalizeInviteCode, isSiteInviteCode } from './invite-code.js';
@@ -259,7 +259,9 @@ export async function saveUnit(oid, u){
     share: Number(u.share) || null, aidat: numOrNull(u.aidat), payer: u.payer === 'malik' ? 'malik' : 'kiraci', note: u.note || '',
     rent: numOrNull(u.rent), currency: ['USD', 'EUR'].includes(u.currency) ? u.currency : 'TRY', turnover_rate: numOrNull(u.turnover_rate),
     lease_start: u.lease_start || null, lease_end: u.lease_end || null, index_kind: ['sabit', 'yok'].includes(u.index_kind) ? u.index_kind : 'tufe',
-    index_rate: numOrNull(u.index_rate), vat: !!u.vat, stopaj: !u.vat && !!u.stopaj, due_day: numOrNull(u.due_day), ...depositRow(u) };
+    index_rate: numOrNull(u.index_rate), vat: !!u.vat, stopaj: !u.vat && !!u.stopaj, due_day: numOrNull(u.due_day), ...depositRow(u),
+    // Ortak gider günü (migration odeme_gunu_ay_sonu): yalnız alan verilmişse yazılır; sütunu olmayan eski veritabanında form göndermez.
+    ...('aidat_due_day' in u ? { aidat_due_day: numOrNull(u.aidat_due_day) } : {}) };
   if (u.id) return must(await c.from('site_units').update(row).eq('id', u.id));
   return must(await c.from('site_units').insert(row).select().single());
 }
@@ -457,12 +459,15 @@ export async function siteInviteInfo(code){
 /* ---- Otomatik aidat (schema.sql 29. bölüm → site_auto_run) -------- */
 
 const nextMonthKey = (d) => mkey(new Date(d.getFullYear(), d.getMonth() + 1, 1));
-/** Ayar kaydı. Açılırken (ya da gün değişirken) ilk ay seçilir: tahakkuk günü bu ay geçtiyse ilk otomatik tahakkuk gelecek ay. */
+/** Ayar kaydı. Açılırken (ya da gün değişirken) ilk ay seçilir: tahakkuk günü bu ay geçtiyse ilk otomatik tahakkuk gelecek ay.
+    due_day: sitede aidatın, AVM/depo/GYO'da ortak giderin son ödeme günü; rent_due_day: AVM/depo/GYO'da kira günü (1–31, 31 = ay sonu). */
 export async function saveAuto(oid, a, prev = null, today = new Date()){
-  const run = Math.min(28, Math.max(1, Number(a.run_day) || 1)), due = Math.min(28, Math.max(1, Number(a.due_day) || 10));
+  const day = (v, d) => Math.min(LAST_DAY, Math.max(1, Number(v) || d));
+  const run = Math.min(28, Math.max(1, Number(a.run_day) || 1)), due = day(a.due_day, 10);
   const fresh = a.enabled && (!prev || !prev.enabled || Number(prev.run_day) !== run);
   const start = fresh ? (today.getDate() <= run ? mkey(today) : nextMonthKey(today)) : prev ? prev.start_month : null;
-  must(await (await db()).from('site_auto').upsert({ org_id: oid, enabled: !!a.enabled, run_day: run, due_day: due, start_month: start, updated_at: new Date().toISOString() }));
+  must(await (await db()).from('site_auto').upsert({ org_id: oid, enabled: !!a.enabled, run_day: run, due_day: due, start_month: start, updated_at: new Date().toISOString(),
+    ...(a.rent_due_day != null ? { rent_due_day: day(a.rent_due_day, 1) } : {}) }));
 }
 /** Sonraki otomatik tahakkuk: { date, due } (kapalıysa null). */
 export function nextAuto(a, today = new Date()){
@@ -473,7 +478,7 @@ export function nextAuto(a, today = new Date()){
   const doneThis = a.last_month === mkey(today) || (a.start_month && a.start_month > mkey(today));
   if (d < t0 || doneThis) d = new Date(today.getFullYear(), today.getMonth() + 1, run);
   if (a.start_month && mkey(d) < a.start_month) { const [y, m] = a.start_month.split('-').map(Number); d = new Date(y, m - 1, run); }
-  const dd = new Date(d.getFullYear(), d.getMonth() + (due < run ? 1 : 0), due);
+  const dd = dueIn(d.getFullYear(), d.getMonth() + (due < run ? 1 : 0), due);
   return { date: iso(d), due: iso(dd), month: mkey(d) };
 }
 
@@ -487,16 +492,16 @@ export function cardTotal(amount){
   return { amount: r2(Number(amount) || 0), fee, total: r2((Number(amount) || 0) + fee) };
 }
 
-/** Vade günü: birimin sözleşmesindeki ödeme günü (yoksa vade ay sonu). */
-const dueOn = (u, month) => (u && Number(u.due_day) ? month + '-' + String(u.due_day).padStart(2, '0') : null);
+/** Vade: o ayın ödeme günü; gün o ayda yoksa ayın son günü. */
+const dueOn = (u, month, kind, auto) => { const d = unitDueDay(u, kind, auto); return d ? dueIso(month, d) : null; };
 
 /** Toplu tahakkuk: seçilen aya ve türe dağıtılan tutarlar (aynı ay/tür/başlık için daha önce girilmiş birimler atlanır). */
-export async function createCharges(oid, { month, kind, title = '', mode, value, units, existing = [], fx = {} }){
+export async function createCharges(oid, { month, kind, title = '', mode, value, units, existing = [], fx = {}, auto = null }){
   const taken = new Set(existing.filter((x) => x.month === month && x.kind === kind && (x.title || '') === (title || '')).map((x) => x.unit_id));
   const unitBy = Object.fromEntries(units.map((u) => [u.id, u]));
   const rows = distribute(units, mode, value, fx).filter((x) => !taken.has(x.unit_id))
     .map((x) => Object.assign({ org_id: oid, unit_id: x.unit_id, month, kind, title: kind === 'ozel' ? title : '', amount: x.amount,
-      due_on: dueOn(unitBy[x.unit_id], month) }, x.currency && x.currency !== 'TRY' ? { currency: x.currency, fx: x.fx, orig_amount: x.orig_amount } : {}));
+      due_on: dueOn(unitBy[x.unit_id], month, kind, auto) }, x.currency && x.currency !== 'TRY' ? { currency: x.currency, fx: x.fx, orig_amount: x.orig_amount } : {}));
   if (!rows.length) return 0;
   must(await (await db()).from('site_charges').insert(rows));
   return rows.length;
@@ -929,12 +934,12 @@ export async function loadTurnovers(unitId){
   return (r.error ? [] : r.data || []).sort((a, b) => b.month.localeCompare(a.month));
 }
 /** Yönetim kararı: onayda ciro farkı (varsa) o ayın "ciro" tahakkuku olarak yazılır. */
-export async function decideTurnover(tv, ok, { unit = null, fx = {}, reason = '' } = {}){
+export async function decideTurnover(tv, ok, { unit = null, fx = {}, reason = '', auto = null } = {}){
   const c = await db();
   if (ok){
     const diff = ciroDiff(unit, tv.amount, fx);
     if (diff > 0) must(await c.from('site_charges').insert({ org_id: tv.org_id, unit_id: tv.unit_id, month: tv.month, kind: 'ciro', title: '', amount: ciroCharge(unit, diff),
-      due_on: dueOn(unit, tv.month) }));
+      due_on: dueOn(unit, tv.month, 'ciro', auto) }));
     must(await c.from('site_turnovers').update({ status: 'approved', reject_reason: null }).eq('id', tv.id));
     return diff;
   }

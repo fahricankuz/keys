@@ -18,6 +18,32 @@ export function addM(d,n){
   return x;
 }
 export function mkey(d){ d = new Date(d); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
+
+/* Ödeme günü 1–31; 31 "ayın son günü" demektir. Gün o ayda yoksa vade ayın son günüdür (30 → Şubat'ta 28/29).
+   Sunucudaki karşılığı public.due_in(ay, gün). */
+export const LAST_DAY = 31;
+export const okDueDay = (v) => { const n = Number(v); return v !== '' && v != null && Number.isInteger(n) && n >= 1 && n <= LAST_DAY; };
+/** Ayın (yıl, 0'dan ay) ödeme günü; gün o ayda yoksa ayın son günü. */
+export function dueIn(y, m0, day){
+  const last = new Date(y, m0 + 1, 0).getDate();
+  return new Date(y, m0, Math.min(Math.max(1, Number(day) || 1), last));
+}
+/** "2026-02" + 31 → "2026-02-28". */
+export function dueIso(month, day){ const [y, m] = String(month).split('-').map(Number); return iso(dueIn(y, m - 1, day)); }
+/** "Her ayın 5. günü" ya da "Ayın son günü" (lower: cümle içinde küçük harfle). */
+export function dueDayText(day, lower = false){
+  const n = Number(day);
+  const s = n === LAST_DAY ? t('Ayın son günü') : t('Her ayın {n}. günü', { n });
+  return lower ? s.charAt(0).toLocaleLowerCase(locale()) + s.slice(1) : s;
+}
+/** Birimin ödeme günü (1–31, 31 = ay sonu). Kira, ciro ve özel: sözleşmedeki gün, yoksa kurumun kira günü. Ortak gider: birimin
+    ortak gider günü, yoksa kurumun ortak gider günü (yalnız kurumun kira günü girilmişse; eski ayarda yoktu), yoksa kira günü.
+    Sunucudaki site_auto_run aynı sırayı izler. Gün yoksa null (vade ay sonu). */
+export function unitDueDay(u, kind = 'kira', auto = null){
+  const rent = Number(u?.due_day) || Number(auto?.rent_due_day) || null;
+  if (kind !== 'ortak_gider') return rent;
+  return Number(u?.aidat_due_day) || (auto?.rent_due_day ? Number(auto.due_day) || null : null) || rent;
+}
 export function between(a,b){ return Math.round((b-a)/DAY); }
 export function daysTo(s){ return between(t0(), parse(s)); }
 
