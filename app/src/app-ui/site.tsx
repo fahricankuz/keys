@@ -768,7 +768,7 @@ function Report({ d, org }: { d: any; org: string }) {
   }) : [];
   // PDF: ekrandaki rapor A4 belge olarak (masaüstünde yeni sekme, telefonda dosya olarak kaydedilir / paylaşılır).
   const pdf = () => outputPdf('yonetim-raporu-' + ref.slice(0, 7) + '.pdf', title, () => buildSiteReportPdf({
-    org, title, units: r.units, now: new Date(),
+    org, title, units: r.units, now: new Date(), commercial: isCommercial(d.sector),
     cards: [{ label: t('İstenen'), value: M(charged) }, { label: t('Tahsil edilen'), value: M(got) }, { label: t('Giderler'), value: M(spent) }],
     charges: r.charges.map((x: any) => [kindLabel(x.kind), M(x.collected), M(x.charged)]),
     fxDiff: Math.round(r.fxDiff) ? [t('Kur farkı'), M(r.fxDiff)] : null,
@@ -789,7 +789,7 @@ function Report({ d, org }: { d: any; org: string }) {
             onPrev={() => setRef((Number(ref.slice(0, 4)) - 1) + '-01-01')} onNext={() => setRef((Number(ref.slice(0, 4)) + 1) + '-01-01')} />
         : <MonthStepper value={ref.slice(0, 7)} onChange={(m) => setRef(m + '-01')} min={months[months.length - 1].slice(0, 7)} max={months[0].slice(0, 7)} />}
       <Card gap={12}>
-        <View style={{ gap: 2 }}><Label>{org} · {t('{n} daire', { n: r.units })}</Label><Text v="h3">{title}</Text></View>
+        <View style={{ gap: 2 }}><Label>{org} · {isCommercial(d.sector) ? t('{n} birim', { n: r.units }) : t('{n} daire', { n: r.units })}</Label><Text v="h3">{title}</Text></View>
         <Row wrap>
           <View style={{ flex: 1, minWidth: 130 }}><Muted>{t('İstenen')}</Muted><Text v="h3">{M(charged)}</Text></View>
           <View style={{ flex: 1, minWidth: 130 }}><Muted>{t('Tahsil edilen')}</Muted><Text v="h3">{M(got)}</Text><Muted>{charged ? percent((got / charged) * 100, 0) : '—'}</Muted></View>
@@ -803,7 +803,7 @@ function Report({ d, org }: { d: any; org: string }) {
             {budgetRows.map((x: any, i: number) => line(x.cat, M(x.used) + ' / ' + M(x.plan), i, x.over))}
           </View>
         ) : null}
-        <View><Label>{t('Borçlu daireler')}</Label>{r.debtors.length ? r.debtors.map((x: any, i: number) => line(x.unit, M(x.unpaid), i, true)) : <Muted>{t('Gecikmiş borç yok.')}</Muted>}</View>
+        <View><Label>{isCommercial(d.sector) ? t('Borçlu birimler') : t('Borçlu daireler')}</Label>{r.debtors.length ? r.debtors.map((x: any, i: number) => line(x.unit, M(x.unpaid), i, true)) : <Muted>{t('Gecikmiş borç yok.')}</Muted>}</View>
         <Muted>{t('Talepler')}: {t('{n} açıldı', { n: r.requests.opened })} · {t('{n} açık bekliyor', { n: r.requests.open })}</Muted>
         {pc !== 'TRY' || Math.round(r.fxDiff) || r.fxMissing ? <FxNote cur={pc} missing={r.fxMissing} /> : null}
       </Card>
@@ -949,8 +949,8 @@ export function SiteAdminScreen({ section: sec = 'ozet' }: { section?: string })
     const mine = sites[0];
     if (mine) return (
       <Page title={t('Site')}>
-        <Note>{t('Şu an başka bir rolde görüntülüyorsun. Site yönetimini görmek için yönetici rolüne geç.')}</Note>
-        <Button title={t('Site yöneticisi rolüne geç') + ' · ' + mine.name} onPress={() => router.replace(selectCtx('site:' + mine.id) as any)} />
+        <Note>{isCommercial(mine.sector) ? t('Şu an başka bir rolde görüntülüyorsun. Portföy yönetimini görmek için yönetici rolüne geç.') : t('Şu an başka bir rolde görüntülüyorsun. Site yönetimini görmek için yönetici rolüne geç.')}</Note>
+        <Button title={(isCommercial(mine.sector) ? t('Yönetici rolüne geç') : t('Site yöneticisi rolüne geç')) + ' · ' + mine.name} onPress={() => router.replace(selectCtx('site:' + mine.id) as any)} />
       </Page>
     );
     return <Page title={t('Site')}><Note>{t('Bir site yönetiminin yöneticisi değilsin.')}</Note></Page>;
@@ -1087,7 +1087,7 @@ export function SiteUnitCharges({ unitId }: { unitId: string }) {
     <Stack gap={6}>
       <Row between align="flex-start">
         <View style={{ flex: 1, gap: 2 }}>
-          <Label>{t('Site aidatı')} · {u.org}</Label>
+          <Label>{isCommercial(u.sector) ? t('Kira ve ortak gider') : t('Site aidatı')} · {u.org}</Label>
           <Text v="h3">{unitLabel(u)}</Text>
           <Muted>{payerText(u.payer, u.payer_effective)}{payer ? '' : ' · ' + t('takip için görünür')}</Muted>
         </View>
@@ -1362,13 +1362,13 @@ export function SiteDocs({ d, oid, can, reload }: { d: any; oid: string; can: (p
           <Seg value={scope} onChange={(v) => setScope(v as any)} options={[['herkes', commercial ? t('Bütün kiracılar') : t('Bütün site')], ['daire', commercial ? t('Bir birim') : t('Bir daire')]]} />
           {scope === 'daire' ? (
             <View style={{ gap: 6 }}>
-              <Field label={commercial ? t('Birim') : t('Daire')} value={unitId && unitBy[unitId] ? unitLabel(unitBy[unitId]) : q} onChangeText={(v) => { setUnitId(''); setQ(v); }} placeholder={commercial ? 'Z-12' : 'A Blok No 1'} />
+              <Field label={commercial ? t('Birim') : t('Daire')} value={unitId && unitBy[unitId] ? unitLabel(unitBy[unitId]) : q} onChangeText={(v) => { setUnitId(''); setQ(v); }} placeholder={commercial ? 'Z-12' : t('A Blok No 1')} />
               {!unitId && hits.length ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{hits.map((u: any) => <Pill key={u.id} label={unitLabel(u)} on={false} onPress={() => { setUnitId(u.id); setQ(''); }} />)}</View> : null}
             </View>
           ) : null}
           <Field label={t('Belgenin adı')} value={title} onChangeText={setTitle} maxLength={160} placeholder={t('ör. 2027 işletme projesi')} />
           <FileField label={t('Dosya (görsel ya da PDF)')} files={files} setFiles={setFiles} max={1} />
-          <Muted>{scope === 'herkes' ? (commercial ? t('Bütün kiracılar görür ve bildirim alır.') : t('Sitenin bütün sakinleri görür ve bildirim alır.')) : t('Yalnız seçtiğin dairenin sakinleri görür.')}</Muted>
+          <Muted>{scope === 'herkes' ? (commercial ? t('Bütün kiracılar görür ve bildirim alır.') : t('Sitenin bütün sakinleri görür ve bildirim alır.')) : commercial ? t('Yalnız seçtiğin birimin kiracıları görür.') : t('Yalnız seçtiğin dairenin sakinleri görür.')}</Muted>
           <Button title={t('Paylaş')} loading={busy} disabled={title.trim().length < 2 || !files.length || (scope === 'daire' && !unitId)} style={{ alignSelf: 'flex-start' }} onPress={async () => {
             setBusy(true); setErr(null);
             try { await uploadSiteDoc(oid, { title, file: files[0], audience: scope, unitId: (scope === 'daire' ? unitId : null) as any }); setTitle(''); setFiles([]); setUnitId(''); setAdding(false); reload(); }
