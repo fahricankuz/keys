@@ -95,7 +95,8 @@ function ChargeRow({ x, unit, can, reload, row, first }: { x: any; unit: any; ca
   // Yöneticinin kendi dairesi (malik ya da kiracı olarak): kendi ödemesini onaylarken şeffaflık için etiket.
   const own = mySiteUnits().some((u: any) => u.unit_id === x.unit_id);
   const detail = monthYear(x.month) + ' · ' + tl(x.amount) + (x.orig_amount != null && x.currency !== 'TRY' ? ' (' + money(x.orig_amount, x.currency) + ' × ' + String(x.fx).replace('.', ',') + ')' : '')
-    + (x.status === 'review' || x.status === 'partial' ? ' · ' + t('Ödenen') + ' ' + tl(x.paid_amount) : '') + (x.paid_on ? ' · ' + day(x.paid_on) : x.due_on ? ' · ' + t('Vade') + ' ' + day(x.due_on) : '');
+    + (x.status === 'review' || x.status === 'partial' ? ' · ' + t('Ödenen') + ' ' + tl(x.paid_amount) : '') + (x.paid_on ? ' · ' + day(x.paid_on) : x.due_on ? ' · ' + t('Vade') + ' ' + day(x.due_on) : '')
+    + (x.fx_estimate && x.status === 'open' ? ' · ' + t('tahmini kur') : '');
   const actions = [
     x.receipt_path ? <Button key="o" kind="ghost" title={t('Dekontu aç')} onPress={open} /> : null,
     x.receipt_path ? <DownloadLink key="d" path={'sb:' + x.receipt_path} label={x.receipt_name || t('dekont')} /> : null,
@@ -1056,6 +1057,7 @@ function MyCharge({ x, payer, reload, site = true, unit }: { x: any; payer: bool
         <View style={{ flex: 1, minWidth: 150 }}>
           <Text v="small" style={{ fontFamily: fonts.bodyXBold }}>{monthYear(x.month)} · {kindLabel(x.kind, x.title)}</Text>
           <Muted>{tl(x.amount)}{x.status === 'partial' ? ' · ' + t('Ödenen') + ' ' + tl(x.paid_amount) : ''}{fee ? ' · ' + t('Gecikme tazminatı') + ' ' + tl(fee) : ''}</Muted>
+          {x.fx_estimate && x.status === 'open' ? <Muted>{t('Tahmini kur; TL tutarı vade günü kesinleşir.')}</Muted> : null}
           {x.reject_reason ? <Text v="small" color={c.badInk}>{t('Red gerekçesi:')} {x.reject_reason}</Text> : null}
         </View>
         <StatusChip st={stOf(x)} />
