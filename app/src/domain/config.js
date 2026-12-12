@@ -27,7 +27,7 @@ export const CONFIG = {
   social: [
     { key: 'instagram', name: 'Instagram', url: 'https://www.instagram.com/anahtar_io/' },
     { key: 'tiktok', name: 'TikTok', url: 'https://www.tiktok.com/@anahtar.io' },
-    { key: 'facebook', name: 'Facebook', url: 'https://www.facebook.com/share/19o78yxmTv/' },
+    { key: 'facebook', name: 'Facebook', url: 'https://www.facebook.com/people/Anahtario/61595793942054/' },
     { key: 'x', name: 'X', url: 'https://x.com/anahtar_io' }
   ],
   /** Sakinin aidat / kira ödemesinde kartla ödeme (sanal POS). İşlem ücreti ödeyene yansır: %2 ödeme kuruluşunun komisyonu,

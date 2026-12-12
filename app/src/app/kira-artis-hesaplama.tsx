@@ -123,7 +123,7 @@ export default function KiraArtis() {
                 <PressScale onPress={() => shift(1)} accessibilityRole="button" accessibilityLabel={t('Sonraki ay')} style={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '180deg' }] }}><Icon name="back" size={18} /></PressScale>
               </View>
               <Text v="small" color={auto != null ? c.okInk : c.muted} style={{ fontSize: 13.5 }}>
-                {auto != null ? t('TÜİK {m} verisi: {r}', { m: label(dataKey), r: pct(auto) }) : t('{m} verisi henüz sistemde yok; TÜİK bültenindeki oranı aşağıya gir.', { m: label(dataKey) })}
+                {auto != null ? t('TÜİK {m} verisi: {r}', { m: label(dataKey), r: pct(auto) }) : t('{m} için TÜİK bültenindeki 12 aylık ortalama TÜFE oranını aşağıya gir.', { m: label(dataKey) })}
               </Text>
             </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
@@ -166,7 +166,7 @@ export default function KiraArtis() {
               </View>
             ); })}
           </View>
-        ) : <Text v="body" muted>{t('Oran tablosu yakında burada. Şimdilik TÜİK bülteninden oranı girerek hesaplayabilirsin.')}</Text>}
+        ) : <Text v="body" muted>{t('Oranı TÜİK’in aylık Tüketici Fiyat Endeksi bülteninden alabilirsin: kira artışında “12 aylık ortalamalara göre değişim” oranı kullanılır. Bu oranı yukarıdaki alana girince yeni kira hesaplanır.')}</Text>}
       </Container>
 
       <Container style={{ paddingTop: phone ? 40 : 80, maxWidth: 820, gap: 10 }}>
