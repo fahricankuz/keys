@@ -2330,4 +2330,15 @@ export const EN_EXTRA = {
   'A Blok No 1': 'Block A No 1',
   'ör. 40': 'e.g. 40',
   'ör. 33,45': 'e.g. 33.45',
+  // Ülkeler (adres seçimi; kaydedilen değer Türkçe kalır)
+  'Türkiye': 'Türkiye',
+  'KKTC': 'Northern Cyprus',
+  'Almanya': 'Germany',
+  'Azerbaycan': 'Azerbaijan',
+  'Birleşik Krallık': 'United Kingdom',
+  'Fransa': 'France',
+  'Hollanda': 'Netherlands',
+  'ABD': 'United States',
+  'Tahmini kur; TL tutarı vade günü kesinleşir.': 'Estimated rate; the TRY amount is fixed on the due date.',
+  'tahmini kur': 'estimated rate',
 };
