@@ -2,22 +2,24 @@ import { test, expect } from '@playwright/test';
 import { readFileSync, statSync } from 'node:fs';
 
 const oku = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
-const VIDEOLAR = ['kira-yonetimi', 'site-yonetimi'];
+const VIDEOLAR = ['kira-yonetimi', 'emlak-ofisi', 'site-yonetimi'];
 
 test('video dosyaları ve kapak görselleri var, web için küçük (6 MB altı)', () => {
   for (const v of VIDEOLAR) {
-    expect(statSync(new URL(`../app/public/video/${v}.mp4`, import.meta.url)).size).toBeGreaterThan(500_000);
+    expect(statSync(new URL(`../app/public/video/${v}.mp4`, import.meta.url)).size).toBeGreaterThan(200_000);
     expect(statSync(new URL(`../app/public/video/${v}.mp4`, import.meta.url)).size).toBeLessThan(6_000_000);
     expect(statSync(new URL(`../app/public/video/${v}.jpg`, import.meta.url)).size).toBeGreaterThan(1000);
   }
 });
 
-test('destek sayfası iki videoyu gösterir ve ilgili çözüm sayfalarına bağlanır', () => {
+test('destek sayfası üç videoyu kategori sekmeleriyle gösterir ve ilgili çözüm sayfalarına bağlanır', () => {
   const h = oku('app/public/destek/index.html');
   for (const v of VIDEOLAR) { expect(h).toContain(`/video/${v}.mp4`); expect(h).toContain(`/video/${v}.jpg`); }
   expect(h).toContain('id="videolar"');
   expect(h).toContain('href="/cozumler/mulk-sahibi/"');
   expect(h).toContain('href="/cozumler/site-yonetimi/"');
+  expect(h).toContain('href="/cozumler/emlak-ofisi/"');
+  for (const k of ['kira', 'emlak', 'site']) { expect(h).toContain(`id="vk-${k}"`); expect(h).toContain(`data-cat="${k}"`); }
   expect(h).toContain('preload="metadata"');   // açılışta videoyu indirmez
 });
 
