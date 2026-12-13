@@ -116,8 +116,9 @@ test('.htaccess: text/markdown isteyen ajana index.md, sayfalarda llms.txt Link 
   const md = h.indexOf('RewriteCond %{HTTP_ACCEPT} text/markdown');
   expect(md).toBeGreaterThan(h.indexOf('RewriteCond %{HTTPS} !=on'));          // https yönlendirmesinden sonra
   expect(h.slice(md)).toMatch(/^RewriteCond %\{HTTP_ACCEPT\} text\/markdown\(\?!\\s\*;\\s\*q=0[^\n]*\[NC\]\nRewriteRule \^\(index\\\.html\)\?\$ index\.md \[L\]/);
-  expect(h).toContain('Header set Link "</llms.txt>; rel=\\"describedby\\"; type=\\"text/plain\\""');
-  expect(h).toMatch(/<FilesMatch "\^index\\\.\(html\|md\)\$">\s*Header append Vary "Accept"/);
+  expect(h).toContain('Header set Link "</llms.txt>; rel=describedby"');
+  expect(h).not.toMatch(/Header set Link [^\n]*\\"/);   // LiteSpeed kaçışlı tırnağı ters eğik çizgisiyle gönderir
+  expect(h).toMatch(/<FilesMatch "\^index\\\.\(html\|md\)\$">\s*Header merge Vary "Accept"/);
   expect(h).toContain('AddType text/markdown .md');
   expect(h).toMatch(/<FilesMatch "\\\.md\$">\s*Header set Cache-Control "private, no-cache"\s*Header set X-Robots-Tag "noindex"/);   // CDN saklamaz, arama dizinine girmez
   const r = oku('app/public/robots.txt');

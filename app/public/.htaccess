@@ -67,10 +67,11 @@ Header always set Content-Security-Policy "frame-ancestors 'none'"
 </FilesMatch>
 # Ajanlar için sitenin düz metin haritası (RFC 8288 Link başlığı); ana sayfa ve Markdown karşılığı içerik pazarlığı yapar.
 <FilesMatch "\.(html|md)$">
-  Header set Link "</llms.txt>; rel=\"describedby\"; type=\"text/plain\""
+  # Değerde tırnak kullanılmaz: LiteSpeed kaçışlı tırnağı (\") ters eğik çizgisiyle gönderiyor (canlıda görüldü). rel tek sözcük, tırnaksız geçerli (RFC 8288).
+  Header set Link "</llms.txt>; rel=describedby"
 </FilesMatch>
 <FilesMatch "^index\.(html|md)$">
-  Header append Vary "Accept"
+  Header merge Vary "Accept"
 </FilesMatch>
 <FilesMatch "\.md$">
   Header set Cache-Control "private, no-cache"

@@ -136,6 +136,8 @@ Yönetici paneli (denetim, bağlantılar, mesajlar, yasaklama, işlem kaydı) i�
 | Eski sürüm görünüyor | Tarayıcıda Ctrl+F5. Hostinger CDN/önbellek açıksa hPanel → **Cache Manager** → *Purge all*. |
 | E-postalar gelmiyor (kayıt onayı, şifre sıfırlama) | Supabase → Authentication → **SMTP Settings**'ten kendi e-posta sunucunuzu (Hostinger e-postası olabilir) bağlayın; Supabase'in varsayılan e-postası saatlik sınırlıdır. |
 | `/admin` boş görünüyor | Hesap `public.admins` tablosunda değil (6. bölüm). |
+| `.htaccess`'teki bir başlık değerinde `\"` görünüyor | Hostinger (LiteSpeed) `Header set ... "...\"...\"..."` içindeki kaçışlı tırnağı ters eğik çizgisiyle gönderir (2026-12-13, `Link` başlığı). Başlık değerinin içinde tırnak kullanma; gerekiyorsa tırnaksız biçim yaz (ör. `rel=describedby`). Yayından sonra `curl -sI https://anahtar.io/` ile kontrol et. |
+| Ajanlara Markdown | `Accept: text/markdown` isteyen istemciye `/` için `index.md` verilir (`.htaccess`, `blog/build.mjs`); tarayıcı HTML alır. Kontrol: `curl -sI -H 'Accept: text/markdown' https://anahtar.io/` → `text/markdown`, `x-robots-tag: noindex`. |
 
 ## 11. Güncelleme
 
