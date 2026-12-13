@@ -1,12 +1,7 @@
 // Destek merkezi (public/destek/index.html). build.mjs ortak üst çubuk ve alt bilgiyle üretir.
-const MAIL = 'info@anahtar.io';
-/** Şirket kimliği: Devredin'in yayımlanmış yasal metinleriyle aynı değerler (gizlilik, kosullar, hesap-silme sayfalarıyla tutarlı olmalı). */
-const COMPANY = {
-  legalName: 'DEVREDİN BİLGİ TEKNOLOJİLERİ YAZILIM VE TİCARET ANONİM ŞİRKETİ',
-  mersis: '0295131795100001', registry: '1072030', taxOffice: 'Beyoğlu Vergi Dairesi', taxNo: '2951317951',
-  address: 'Şehit Muhtar Mah. Mis Sk. No:24 İç Kapı No:28 Kat:5 Beyoğlu/İstanbul 34435',
-  kep: 'devredin@hs01.kep.tr', phone: '+90 544 957 44 74'
-};
+import { COMPANY } from '../org.mjs';
+
+const MAIL = COMPANY.email;
 const mail = (subject) => `mailto:${MAIL}?subject=${encodeURIComponent(subject)}`;
 const ICON = {
   user: '<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"/><path d="M4 21a8 8 0 0 1 16 0"/>',
@@ -57,7 +52,7 @@ ${bar('destek')}
 <span class="label">Destek merkezi</span>
 <h1>Nasıl yardımcı olabiliriz?</h1>
 <p class="lead">En sık sorulanların yanıtları aşağıda. Bulamazsan bize yaz; genellikle iki iş günü içinde dönüyoruz.</p>
-<div class="chips">${GROUPS.map(([id, name]) => `<a href="#${id}">${name}</a>`).join('')}</div>
+<div class="chips"><a href="#videolar">Videolar</a>${GROUPS.map(([id, name]) => `<a href="#${id}">${name}</a>`).join('')}</div>
 </section>
 
 <div class="topics">
@@ -69,8 +64,15 @@ ${bar('destek')}
 <p class="hint">Kutucuklar e-posta uygulamanı konusu yazılı olarak açar. Kullandığın cihazı (iPhone / Android / web) ve hesabının e-posta adresini eklersen daha hızlı yardımcı oluruz.</p>
 
 <div class="faq-layout">
-<nav class="faq-nav" aria-label="Konular">${GROUPS.map(([id, name]) => `<a href="#${id}">${name}</a>`).join('')}</nav>
+<nav class="faq-nav" aria-label="Konular"><a href="#videolar">Videolar</a>${GROUPS.map(([id, name]) => `<a href="#${id}">${name}</a>`).join('')}</nav>
 <div>
+<section class="faq-group" id="videolar"><h2>Videolu anlatım</h2>
+<p style="margin:0 0 14px">Uygulamayı iki kısa videoyla gör. Videolar Türkçedir; oynatmak için düğmeye basman yeterli.</p>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px">
+<figure style="margin:0"><video controls playsinline preload="metadata" poster="/video/kira-yonetimi.jpg" aria-label="Kira yönetimi tanıtım videosu" style="width:100%;height:auto;aspect-ratio:16/9;display:block;border-radius:18px;background:#1D1A19"><source src="/video/kira-yonetimi.mp4" type="video/mp4"></video><figcaption style="margin-top:8px;font-size:15px"><b>Kira yönetimi</b> · mülk sahibi ve kiracı (86 sn) · <a href="/cozumler/mulk-sahibi/">Mülk sahibi sayfası</a></figcaption></figure>
+<figure style="margin:0"><video controls playsinline preload="metadata" poster="/video/site-yonetimi.jpg" aria-label="Site yönetimi tanıtım videosu" style="width:100%;height:auto;aspect-ratio:16/9;display:block;border-radius:18px;background:#1D1A19"><source src="/video/site-yonetimi.mp4" type="video/mp4"></video><figcaption style="margin-top:8px;font-size:15px"><b>Site yönetimi</b> · yönetim ve sakinler (70 sn) · <a href="/cozumler/site-yonetimi/">Site yönetimi sayfası</a></figcaption></figure>
+</div></section>
+
 ${GROUPS.map(([id, name, qs]) => `<section class="faq-group" id="${id}"><h2>${name}</h2>
 ${qs.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('\n')}
 </section>`).join('\n')}
@@ -78,7 +80,8 @@ ${qs.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).jo
 </div>
 
 <section class="contact"><div><h2>Hâlâ yardıma mı ihtiyacın var?</h2><p>Bize yaz; sorununu birlikte çözelim.</p></div>
-<div class="row" style="margin:0"><a class="btn light" href="mailto:${MAIL}">${MAIL}</a><a class="btn ghost" style="color:#FAF5F0;box-shadow:inset 0 0 0 1.5px #FAF5F0" href="/giris">Uygulamaya giriş yap</a></div></section>
+<a href="https://wa.me/message/LZ5DU4AQN2VSC1" rel="noopener" aria-label="WhatsApp ile yaz (QR kod)" style="display:block;line-height:0"><img src="/marka/whatsapp-qr.svg" alt="WhatsApp ile yazmak için QR kod" width="112" height="112" style="width:112px;height:112px;border-radius:14px"></a>
+<div class="row" style="margin:0"><a class="btn light" href="https://wa.me/message/LZ5DU4AQN2VSC1" rel="noopener">WhatsApp'tan yaz</a><a class="btn light" href="mailto:${MAIL}">${MAIL}</a><a class="btn ghost" style="color:#FAF5F0;box-shadow:inset 0 0 0 1.5px #FAF5F0" href="/giris">Uygulamaya giriş yap</a></div></section>
 
 <section id="sirket"><h2>Şirket bilgileri</h2>
 <div class="card"><b>${COMPANY.legalName}</b><br>

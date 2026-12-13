@@ -20,6 +20,7 @@ import { useLangTick } from '../app-ui/hooks';
 import { categories, faq, plans } from './content';
 import { PlanCard } from './PlanCard';
 import { Nav, TopBar, openPage } from './Navbar';
+import { registerWebTools } from './webmcp';
 
 const EASE = 'cubic-bezier(0.32,0.72,0,1)';
 const site = (path: string) => CONFIG.publicUrl.replace(/\/?$/, '/') + path;
@@ -564,7 +565,7 @@ export function Footer({ scrollTo }: { scrollTo: (k: string) => void }) {
   // href'i olan bağlantılar web'de yalnızca <a href> olarak (aynı sekmede) gider; onPress da olsaydı openURL ayrıca yeni sekme açardı.
   const cols: [string, [string, () => void, string?][]][] = [
     [t('Ürün'), [[t('Özellikler'), () => scrollTo('ozellikler')], [t('Nasıl çalışır'), () => scrollTo('nasil')], [t('Fiyatlar'), () => scrollTo('fiyat')], [t('Çözümler'), () => openPage('cozumler'), '/cozumler/'], [t('Kurumsal'), () => openPage('kurumsal'), '/kurumsal/'], [t('Kira artış hesaplama'), () => openPage('kira-artis-hesaplama'), '/kira-artis-hesaplama/'], [t('Blog'), open(site('blog/')), '/blog/']]],
-    [t('Destek'), [[t('Destek merkezi'), open(CONFIG.legal.support), '/destek/'], [t('Sıkça sorulanlar'), () => scrollTo('sss')], [CONFIG.supportEmail, open('mailto:' + CONFIG.supportEmail)]]],
+    [t('Destek'), [[t('Destek merkezi'), open(CONFIG.legal.support), '/destek/'], [t('Sıkça sorulanlar'), () => scrollTo('sss')], [t('Hakkımızda'), open(site('hakkimizda/')), '/hakkimizda/'], [t('İletişim'), open(site('iletisim/')), '/iletisim/'], [CONFIG.supportEmail, open('mailto:' + CONFIG.supportEmail)]]],
     [t('Yasal'), [[t('Kullanım Koşulları'), open(CONFIG.legal.terms), '/kosullar/'], [t('Gizlilik ve KVKK'), open(CONFIG.legal.privacy), '/gizlilik/'], [t('Hesap silme'), open(CONFIG.legal.deletion), '/hesap-silme/']]]
   ];
   return (
@@ -638,6 +639,8 @@ export default function Landing() {
   const [top, setTop] = useState(false);
   const [feature, setFeature] = useState(categories()[0].id);
   const go = (p: string) => router.push(p as any);
+  // Tarayıcıdaki yapay zekâ ajanlarına salt okunur araçlar (WebMCP); destek yoksa hiçbir şey yapmaz.
+  useEffect(() => registerWebTools(), []);
   /** Bölüme kaydırır. Konum tıklama anında ölçülür; üstteki içerik sonradan büyüse de doğru yere gider. */
   const scrollTo = (k: string) => {
     const sv = scroll.current, el = at.current[k];

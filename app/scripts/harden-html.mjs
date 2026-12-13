@@ -184,7 +184,9 @@ for (const file of walk(out)) {
     `<link rel="apple-touch-icon" href="${base}/apple-touch-icon.png"/>`
   ].join('');
   // CSP en başta olmalı ki sonraki kaynaklara da uygulansın; çerçeve koruması hemen ardından.
-  html = html.replace('<head>', `<head>${head}${guard}${preconnect(file)}${own ? '' : fontCss() + jsonLd(key)}`);
+  // Ana sayfa yapay zekâ ajanlarına Markdown karşılığını da duyurur (public/index.md; .htaccess "Accept: text/markdown" ile de verir).
+  const md = key === '' ? `<link rel="alternate" type="text/markdown" href="${base}/index.md"/>` : '';
+  html = html.replace('<head>', `<head>${head}${guard}${preconnect(file)}${own ? '' : fontCss() + jsonLd(key)}${md}`);
   writeFileSync(file, html);
   count++;
 }
