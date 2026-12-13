@@ -12,7 +12,7 @@ const TABLES = ['profiles','properties','property_shared','memberships','invites
                 'organizations','org_roles','org_members','org_invites',
                 'site_units','site_residents','site_charges','site_expenses','site_announcements','site_requests','site_budgets','site_turnovers','site_rent_changes','site_auto','site_meetings','site_meeting_replies','site_polls','site_votes','site_documents','site_investor_notes','mail_outbox','site_cash','site_recurring_expenses',
                 'site_projects','site_project_updates','site_request_messages','site_project_costs','site_contracts','site_bank_txns','rent_bank_txns','site_unit_leases',
-                'app_config','fx_rates','legal_requests','legal_notes','client_errors','function_logs','content_reports','user_blocks','customer_contacts','rent_certificates','admin_costs','admin_revenue_months','crm_leads','crm_notes','admin_emails','pay_accounts','corp_payments','mail_outbox','announcements','announcement_recipients','corp_bank_txns'];
+                'app_config','fx_rates','legal_requests','legal_notes','client_errors','function_logs','content_reports','user_blocks','customer_contacts','rent_certificates','admin_costs','admin_revenue_months','crm_leads','crm_notes','crm_templates','crm_assets','admin_emails','pay_accounts','corp_payments','mail_outbox','announcements','announcement_recipients','corp_bank_txns'];
 
 /** Açıklama kodu (migration havale_bilgileri → gen_pay_code): 6 karakter, karışan harf/rakam yok. */
 const payCode = () => Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
@@ -40,7 +40,7 @@ const KEYS = {
   documents:['id'], expenses:['id'], notifications:['id'], push_subscriptions:['endpoint'], subscriptions:['user_id'], device_tokens:['token'], app_config:['key'],
   site_meeting_replies:['meeting_id','unit_id','role'], site_votes:['poll_id','unit_id'], site_investor_notes:['org_id','period'], site_cash:['org_id'],
   site_budgets:['org_id','year'], site_auto:['org_id'], site_turnovers:['unit_id','month'], legal_notes:['request_id'], user_blocks:['user_id','blocked'],
-  admins:['user_id'], reviews:['kind','property_id','ref_id'], bans:['user_id'], admin_audit:['id']
+  admins:['user_id'], reviews:['kind','property_id','ref_id'], bans:['user_id'], admin_audit:['id'], crm_templates:['segment']
 };
 
 function defaults(table, row, db){
@@ -51,6 +51,7 @@ function defaults(table, row, db){
   if (table === 'customer_contacts'){ r.id = r.id || uuid(); r.created_at = r.created_at || now(); }
   // schema.sql (migration crm): kimlik, aşama ve zamanlar; not eklenince kişinin son teması güncellenir (crm_touch).
   if (table === 'crm_leads'){ r.id = r.id || uuid(); r.stage = r.stage || 'yeni'; r.created_at = r.created_at || now(); r.updated_at = now(); r.units = r.units || 1; }
+  if (table === 'crm_assets'){ r.id = r.id || uuid(); r.created_at = r.created_at || now(); }
   if (table === 'crm_notes'){ r.id = r.id || uuid(); r.created_at = r.created_at || now();
     const l = (db.tables.crm_leads || []).find(x => x.id === r.lead_id); if (l){ l.last_contact_at = r.created_at; l.updated_at = now(); } }
   if (table === 'site_residents'){ r.code = r.code || 'S' + Math.random().toString(16).slice(2, 9).toUpperCase().padEnd(7, '0'); r.user_id = r.user_id || null; r.lives_here = r.lives_here !== false; }
@@ -1573,6 +1574,8 @@ export function createClient(url, key, opts){
           },
           async download(path){ const db = load(); if (!db.storage[path]) return { data:null, error:{ message:'Object not found' } };
             return { data:new Blob([new TextEncoder().encode('sahte dosya ' + path)], { type: db.storage[path].type || 'application/octet-stream' }), error:null }; },
+          getPublicUrl(path){ return { data:{ publicUrl:'https://fake.supabase.co/storage/v1/object/public/crm-icerik/' + path } }; },
+          async remove(paths){ const db = load(); [].concat(paths).forEach(p => { delete db.storage[p]; }); persist(db); return { data:[], error:null }; },
           async createSignedUrl(path){ return { data:{ signedUrl:GIF }, error:null }; },
           async createSignedUrls(paths){ return { data: paths.map(p => ({ path:p, signedUrl:GIF })), error:null }; }
         };

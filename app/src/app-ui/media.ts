@@ -189,3 +189,14 @@ export async function pickTable(): Promise<{ name: string; bytes: Uint8Array } |
     return { name: a.name, bytes: new Uint8Array(buf) };
   } catch { return null; }
 }
+
+/** CRM şablon dosyası: video (mp4, mov), PDF ya da sunum; sıkıştırılmadan yüklenir (denetim domain/crm-sablon.js → checkAsset). */
+export async function pickAsset(): Promise<{ uri: string; name: string; size?: number; mimeType?: string } | null> {
+  const r = await DocumentPicker.getDocumentAsync({
+    type: ['video/mp4', 'video/quicktime', 'application/pdf', 'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+    copyToCacheDirectory: true
+  });
+  if (r.canceled || !r.assets?.length) return null;
+  const a = r.assets[0];
+  return { uri: a.uri, name: a.name, size: a.size || undefined, mimeType: a.mimeType || undefined };
+}
