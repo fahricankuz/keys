@@ -9,6 +9,8 @@
 - [Depozito iade hesaplama](https://anahtar.io/depozito-hesaplama/): kira adedine göre güncel depozito, faiz ve kesintiler
 - [Kurumsal paket](https://anahtar.io/kurumsal/)
 - [Destek merkezi](https://anahtar.io/destek/)
+- [Hakkımızda](https://anahtar.io/hakkimizda/): uygulamayı geliştiren şirket
+- [İletişim](https://anahtar.io/iletisim/): e-posta, telefon, KEP, adres
 
 ## Blog
 - [Kira hukuku](https://anahtar.io/blog/kira-hukuku/): Kira artışı, depozito, tahliye ve sözleşme: Türk Borçlar Kanunu'na dayanan, kaynaklı ve örnek hesaplı kira hukuku rehberleri; kiracı ve mülk sahibi için.

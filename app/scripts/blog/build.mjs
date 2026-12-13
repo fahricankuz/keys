@@ -6,8 +6,10 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { POSTS, CATEGORIES, SEGMENTS, validate } from './posts.mjs';
-import { ORG } from '../org.mjs';
+import { ORG, COMPANY } from '../org.mjs';
 import { destekPage } from './destek.mjs';
+import { aboutPage, contactPage } from './kurum.mjs';
+import { CONFIG } from '../../src/domain/config.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PUB = join(HERE, '../../public');
@@ -69,7 +71,7 @@ export function bar(active) {
 export function foot() {
   return `<footer class="foot"><div class="wrap">
 <span>© ${new Date().getFullYear()} anahtar · Kiracı ile mülk sahibi aynı sayfada.</span>
-<nav aria-label="Alt bağlantılar"><a href="/">Ana sayfa</a><a href="/kira-artis-hesaplama/">Kira artış hesaplama</a><a href="/depozito-hesaplama/">Depozito hesaplama</a><a href="/blog/">Blog</a><a href="/destek/">Destek</a><a href="/kurumsal/">Kurumsal</a><a href="/gizlilik/">Gizlilik ve KVKK</a><a href="/kosullar/">Kullanım koşulları</a><a href="mailto:info@anahtar.io">info@anahtar.io</a></nav>
+<nav aria-label="Alt bağlantılar"><a href="/">Ana sayfa</a><a href="/kira-artis-hesaplama/">Kira artış hesaplama</a><a href="/depozito-hesaplama/">Depozito hesaplama</a><a href="/blog/">Blog</a><a href="/destek/">Destek</a><a href="/kurumsal/">Kurumsal</a><a href="/hakkimizda/">Hakkımızda</a><a href="/iletisim/">İletişim</a><a href="/gizlilik/">Gizlilik ve KVKK</a><a href="/kosullar/">Kullanım koşulları</a><a href="mailto:info@anahtar.io">info@anahtar.io</a></nav>
 </div></footer>`;
 }
 
@@ -233,7 +235,7 @@ const CALC_UPDATED = '2026-11-27';
 const DEPOSIT_UPDATED = '2026-11-29';
 function sitemap() {
   const file = join(PUB, 'sitemap.xml');
-  const keep = readFileSync(file, 'utf8').split('\n').filter((l) => l.includes('<url>') && !l.includes('/blog/') && !/\/(kira-artis-hesaplama|depozito-hesaplama|kurumsal|cozumler)/.test(l));
+  const keep = readFileSync(file, 'utf8').split('\n').filter((l) => l.includes('<url>') && !l.includes('/blog/') && !/\/(kira-artis-hesaplama|depozito-hesaplama|kurumsal|cozumler|hakkimizda|iletisim)/.test(l));
   const last = [...POSTS].map((p) => p.updated || p.date).sort().pop();
   const lines = [
     ...keep,
@@ -241,6 +243,8 @@ function sitemap() {
     `  <url><loc>${SITE}/depozito-hesaplama/</loc><lastmod>${DEPOSIT_UPDATED}</lastmod></url>`,
     `  <url><loc>${SITE}/kurumsal/</loc></url>`,
     `  <url><loc>${SITE}/cozumler/</loc></url>`,
+    `  <url><loc>${SITE}/hakkimizda/</loc></url>`,
+    `  <url><loc>${SITE}/iletisim/</loc></url>`,
     ...SEGMENTS.map((x) => `  <url><loc>${SITE}/cozumler/${x}/</loc></url>`),
     `  <url><loc>${SITE}/blog/</loc><lastmod>${last}</lastmod></url>`,
     ...Object.keys(CATEGORIES).filter((k) => POSTS.some((p) => p.category === k)).map((k) => `  <url><loc>${SITE}${catPath(k)}</loc><lastmod>${POSTS.filter((p) => p.category === k).map((p) => p.updated).sort().pop()}</lastmod></url>`),
@@ -264,6 +268,8 @@ function llms() {
 - [Depozito iade hesaplama](${SITE}/depozito-hesaplama/): kira adedine göre güncel depozito, faiz ve kesintiler
 - [Kurumsal paket](${SITE}/kurumsal/)
 - [Destek merkezi](${SITE}/destek/)
+- [Hakkımızda](${SITE}/hakkimizda/): uygulamayı geliştiren şirket
+- [İletişim](${SITE}/iletisim/): e-posta, telefon, KEP, adres
 
 ## Blog
 ${Object.keys(CATEGORIES).filter((k) => POSTS.some((p) => p.category === k)).map((k) => `- [${CATEGORIES[k].name}](${SITE}${catPath(k)}): ${CATEGORIES[k].intro}`).join('\n')}
@@ -273,6 +279,57 @@ ${POSTS.map((p) => `- [${p.h1}](${SITE}${postPath(p)}): ${p.description}`).join(
 - [Gizlilik ve KVKK](${SITE}/gizlilik/)
 - [Kullanım koşulları](${SITE}/kosullar/)
 - [Hesap silme](${SITE}/hesap-silme/)
+`;
+}
+
+/** /index.md: ana sayfanın Markdown karşılığı. Yapay zekâ ajanları "Accept: text/markdown" isteyince sunucu bunu verir (.htaccess).
+    Fiyatlar tek kaynaktan (config.js → billing.tiers), şirket bilgisi org.mjs'den okunur. */
+function homeMarkdown() {
+  const seg = { 'mulk-sahibi': 'Mülk sahibi', kiraci: 'Kiracı', 'emlak-ofisi': 'Emlak ofisi', 'site-yonetimi': 'Site yönetimi', avm: 'AVM', gyo: 'GYO', 'depo-lojistik': 'Depo ve lojistik', 'family-office': 'Aile ofisi' };
+  const names = { tek: 'Başlangıç', bes: 'Profesyonel' };
+  const tl = (n) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₺';
+  const tiers = CONFIG.billing.tiers.filter((x) => x.price != null);
+  const big = CONFIG.billing.tiers.find((x) => x.minUnits);
+  return `# anahtar: kira ve site yönetimi
+
+> anahtar, kira ve site yönetimi uygulamasıdır. Sözleşme, ödeme, depozito, arıza ve belgeler tek uygulamada; mülk sahibi, kiracı ve yönetici aynı kayda kendi taraflarından bakar. Türkçe ve İngilizce; web, iPhone ve Android.
+
+## Ne yapar?
+- Kira ve aidat takibi: ödeme kaydı, dekont yükleme ve onayı, kısmi ödeme, geciken ödeme hatırlatmaları
+- Depozito, sözleşme, teslim tutanağı ve belgeler ortak kayıtta
+- Arıza ve talepler: açıldı, görüldü, işlemde, çözüldü adımlarıyla
+- Site, AVM ve ticari portföy yönetimi: aidat ve ortak gider tahakkuku, yönetim raporları
+- anahtar bir ödeme kuruluşu değildir; kira ya da aidat tahsil etmez, para transferine aracılık etmez.
+
+## Kimler için?
+${SEGMENTS.map((x) => `- [${seg[x]}](${SITE}/cozumler/${x}/)`).join('\n')}
+
+## Fiyatlar
+Kiracı ve ekip hesapları ücretsizdir. Mülk sahipleri hesap açınca ${CONFIG.billing.trialUnits} mülke kadar 30 gün ücretsiz dener; kart istenmez. Fiyatlar mülk başına ve KDV dahildir; abonelik telefonda mağaza içi satın almayla başlar.
+
+| Plan | Mülk | Aylık | Yıllık |
+|---|---|---|---|
+${tiers.map((x) => `| ${names[x.id]} | 1–${x.units} | ${tl(x.price)} / mülk | ${tl(x.yearly)} / mülk |`).join('\n')}
+| Kurumsal | ${big.minUnits} ve üstü, site yönetimi, ticari portföy | Teklifle | Teklifle |
+
+Ayrıntılar: [Kullanım koşulları](${SITE}/kosullar/#abonelik) · [Kurumsal teklif](${SITE}/kurumsal/)
+
+## Ücretsiz araçlar
+- [Kira artış oranı hesaplama](${SITE}/kira-artis-hesaplama/): TÜİK 12 aylık ortalama TÜFE ile yasal zam tavanı
+- [Depozito iade hesaplama](${SITE}/depozito-hesaplama/): kira adedine göre güncel depozito, faiz ve kesintiler
+- [Blog](${SITE}/blog/): kira hukuku, vergi, ödeme ve rehber yazıları
+
+## Uygulama
+- Web: [${SITE}/giris](${SITE}/giris)
+${CONFIG.stores.ios ? `- App Store: ${CONFIG.stores.ios}\n` : ''}${CONFIG.stores.android ? `- Google Play: ${CONFIG.stores.android}\n` : ''}
+## Şirket ve iletişim
+${COMPANY.legalName}
+- Adres: ${COMPANY.address}
+- Telefon: ${COMPANY.phone}
+- E-posta: ${COMPANY.email}
+- KEP: ${COMPANY.kep}
+- [Hakkımızda](${SITE}/hakkimizda/) · [İletişim](${SITE}/iletisim/) · [Destek merkezi](${SITE}/destek/)
+- [Gizlilik ve KVKK](${SITE}/gizlilik/) · [Kullanım koşulları](${SITE}/kosullar/) · [Hesap silme](${SITE}/hesap-silme/)
 `;
 }
 
@@ -290,6 +347,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   write('blog/rss.xml', rss());
   write('destek/index.html', destekPage({ head, bar, foot }));
+  write('hakkimizda/index.html', aboutPage({ head, bar, foot, segments: SEGMENTS }));
+  write('iletisim/index.html', contactPage({ head, bar, foot }));
+  write('index.md', homeMarkdown());
   sitemap();
   write('llms.txt', llms());
   const og = POSTS.filter((p) => !existsSync(join(PUB, 'blog/og', p.slug + '.jpg')));

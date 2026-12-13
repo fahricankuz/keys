@@ -67,9 +67,10 @@ for (const s of SAYFALAR) {
   });
 }
 
-test('destek: şirket kimliği bloğu üretici (blog/destek.mjs) ve çıktıda aynı; sayfa hâlâ dizinlenir', () => {
+test('destek: şirket kimliği bloğu üretici (org.mjs → COMPANY, blog/destek.mjs) ve çıktıda aynı; sayfa hâlâ dizinlenir', () => {
   const h = html.destek;
-  const gen = read('app/scripts/blog/destek.mjs');
+  const gen = read('app/scripts/org.mjs');
+  expect(read('app/scripts/blog/destek.mjs')).toContain("import { COMPANY } from '../org.mjs'");
   for (const v of [SIRKET.unvan, SIRKET.mersis, SIRKET.sicil, SIRKET.vergiNo, SIRKET.adres, SIRKET.kep, SIRKET.telefon]) {
     expect(h, v).toContain(v);
     expect(gen, v).toContain(v);
@@ -151,8 +152,8 @@ test('site haritası: yasal sayfalar sondaki eğik çizgiyle, tekrarsız; harita
   const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
   for (const s of SAYFALAR) expect(locs.filter((l) => l === `https://anahtar.io/${s}/`), s).toHaveLength(1);
   expect(locs).toContain('https://anahtar.io/destek/');
-  // blog/build.mjs sitemap(): yalnızca blog, hesaplayıcı, kurumsal ve çözüm satırlarını yeniden üretir; diğerlerini olduğu gibi tutar.
+  // blog/build.mjs sitemap(): yalnızca blog, hesaplayıcı, kurumsal, çözüm ve şirket (hakkımızda, iletişim) satırlarını yeniden üretir; diğerlerini olduğu gibi tutar.
   const gen = read('app/scripts/blog/build.mjs');
-  expect(gen).toContain("!l.includes('/blog/') && !/\\/(kira-artis-hesaplama|depozito-hesaplama|kurumsal|cozumler)/.test(l)");
-  for (const s of SAYFALAR) expect(`  <url><loc>https://anahtar.io/${s}/</loc></url>`).not.toMatch(/\/blog\/|\/(kira-artis-hesaplama|depozito-hesaplama|kurumsal|cozumler)/);
+  expect(gen).toContain("!l.includes('/blog/') && !/\\/(kira-artis-hesaplama|depozito-hesaplama|kurumsal|cozumler|hakkimizda|iletisim)/.test(l)");
+  for (const s of SAYFALAR) expect(`  <url><loc>https://anahtar.io/${s}/</loc></url>`).not.toMatch(/\/blog\/|\/(kira-artis-hesaplama|depozito-hesaplama|kurumsal|cozumler|hakkimizda|iletisim)/);
 });

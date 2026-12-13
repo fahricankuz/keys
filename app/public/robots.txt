@@ -1,4 +1,6 @@
+# İçerik kullanım izni (contentsignals.org): arama ve yapay zekâ yanıtlarında kaynak olarak kullanılabilir; model eğitiminde kullanılamaz.
 User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=no
 Disallow: /uygulama
 Disallow: /admin
 Disallow: /belge
