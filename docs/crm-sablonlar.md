@@ -10,6 +10,8 @@ Yönetici paneli → CRM. Telefonda liste, webde aşama sütunları ve yanda ki�
 - **Bilgiler:** eski form (ad, telefon, e-posta, kurum, sektör, paket, adet, aşama, kaynak, not). Yeni kişi kaydedilince İletişim açılır.
 - **Notlar:** görüşme notu ve geçmişi.
 
+- **WhatsApp:** kişi panelindeki WhatsApp sekmesi ve CRM → Gelen kutusu: Cloud API ile gönderme, okuma, toplu şablon. Ayrıntı ve kurulum: [whatsapp.md](whatsapp.md).
+
 ## Şablonlar sekmesi
 Kitle seçilir (Genel, Bireysel, Site ve bina yönetimi, AVM, GYO, Depo ve lojistik, Emlak ofisi, Aile ofisi, Diğer).
 - Metin: WhatsApp mesajı, e-posta konusu ve metni. Yer tutucular: `{ad}`, `{kurum}`, `{paket}`, `{video}`, `{sunum}`.

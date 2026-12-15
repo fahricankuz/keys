@@ -12,7 +12,7 @@ const TABLES = ['profiles','properties','property_shared','memberships','invites
                 'organizations','org_roles','org_members','org_invites',
                 'site_units','site_residents','site_charges','site_expenses','site_announcements','site_requests','site_budgets','site_turnovers','site_rent_changes','site_auto','site_meetings','site_meeting_replies','site_polls','site_votes','site_documents','site_investor_notes','mail_outbox','site_cash','site_recurring_expenses',
                 'site_projects','site_project_updates','site_request_messages','site_project_costs','site_contracts','site_bank_txns','rent_bank_txns','site_unit_leases',
-                'app_config','fx_rates','legal_requests','legal_notes','client_errors','function_logs','content_reports','user_blocks','customer_contacts','rent_certificates','admin_costs','admin_revenue_months','crm_leads','crm_notes','crm_templates','crm_assets','admin_emails','pay_accounts','corp_payments','mail_outbox','announcements','announcement_recipients','corp_bank_txns'];
+                'app_config','fx_rates','legal_requests','legal_notes','client_errors','function_logs','content_reports','user_blocks','customer_contacts','rent_certificates','admin_costs','admin_revenue_months','crm_leads','crm_notes','wa_messages','crm_templates','crm_assets','admin_emails','pay_accounts','corp_payments','mail_outbox','announcements','announcement_recipients','corp_bank_txns'];
 
 /** Açıklama kodu (migration havale_bilgileri → gen_pay_code): 6 karakter, karışan harf/rakam yok. */
 const payCode = () => Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
@@ -51,6 +51,7 @@ function defaults(table, row, db){
   if (table === 'customer_contacts'){ r.id = r.id || uuid(); r.created_at = r.created_at || now(); }
   // schema.sql (migration crm): kimlik, aşama ve zamanlar; not eklenince kişinin son teması güncellenir (crm_touch).
   if (table === 'crm_leads'){ r.id = r.id || uuid(); r.stage = r.stage || 'yeni'; r.created_at = r.created_at || now(); r.updated_at = now(); r.units = r.units || 1; }
+  if (table === 'wa_messages'){ r.id = r.id || uuid(); r.created_at = r.created_at || now(); r.read_at = r.read_at ?? null; r.status = r.status || 'queued'; }
   if (table === 'crm_assets'){ r.id = r.id || uuid(); r.created_at = r.created_at || now(); }
   if (table === 'crm_notes'){ r.id = r.id || uuid(); r.created_at = r.created_at || now();
     const l = (db.tables.crm_leads || []).find(x => x.id === r.lead_id); if (l){ l.last_contact_at = r.created_at; l.updated_at = now(); } }
@@ -1554,6 +1555,35 @@ export function createClient(url, key, opts){
             if (!db.posConfigured || !p) return { data:null, error:{ message:'Sanal POS henüz bağlı değil' } };
             p.provider = 'moka'; p.pay_url = 'https://odeme.example/' + p.ref; persist(db);
             return { data:{ url:p.pay_url }, error:null };
+          }
+        }
+        // WhatsApp (supabase/functions/whatsapp): testte db.waConfigured = false ile kapatılır; Meta'ya gidilmez, satır wa_messages'a yazılır.
+        if (name === 'whatsapp'){
+          const b = (opts && opts.body) || {};
+          if (db.waConfigured === false && b.action !== 'status') return { data:null, error:{ message:'503', context:{ json: async () => ({ error:'not_configured' }) } } };
+          const TPL = db.waTemplates || [{ name:'tanitim', language:'tr', category:'MARKETING', body:'Merhaba {{1}}, {{2}} için anahtar tanıtımı.', vars:2 }];
+          const num = (v) => { const n = String(v || '').replace(/\D/g, ''); return n.length === 10 && n[0] === '5' ? '90' + n : n.length === 11 && n[0] === '0' ? '9' + n : n; };
+          const put = (row) => { db.tables.wa_messages.push(Object.assign({ id:uuid(), created_at:now(), direction:'out', status:'sent', error:'', read_at:null, sender_name:'', template:'', wamid:'wamid.' + uuid() }, row)); };
+          if (b.action === 'status') return { data:{ ok:true, configured: db.waConfigured !== false, webhook:true }, error:null };
+          if (b.action === 'templates') return { data:{ ok:true, templates: TPL }, error:null };
+          if (b.action === 'send'){
+            const to = num(b.to), last = db.tables.wa_messages.filter(m => m.wa_id === to && m.direction === 'in').pop();
+            if (!last || Date.now() - Date.parse(last.created_at) > 864e5){ persist(db); return { data:{ ok:false, reason:'24 saatlik yanıt süresi dolmuş: serbest metin gönderilemez, onaylı şablon kullan.' }, error:null }; }
+            put({ lead_id:b.lead_id || null, wa_id:to, kind:'text', body:b.text }); persist(db); return { data:{ ok:true }, error:null };
+          }
+          if (b.action === 'template'){
+            const t = TPL.find(x => x.name === b.template); if (!t) return { data:{ ok:false, reason:'Şablon bulunamadı, onaylı değil ya da değişken sayısı uyuşmuyor.' }, error:null };
+            put({ lead_id:b.lead_id || null, wa_id:num(b.to), kind:'template', template:t.name, body:t.body.replace(/\{\{(\d+)\}\}/g, (_m, i) => b.params[i - 1] ?? '') }); persist(db); return { data:{ ok:true }, error:null };
+          }
+          if (b.action === 'bulk'){
+            const t = TPL.find(x => x.name === b.template), out = { ok:true, sent:0, failed:0, skipped:[] };
+            db.tables.crm_leads.filter(l => b.lead_ids.includes(l.id)).forEach(l => {
+              if (!num(l.phone)) return out.skipped.push({ id:l.id, reason:'numara' });
+              if (!l.wa_consent_at) return out.skipped.push({ id:l.id, reason:'izin' });
+              if (l.wa_stop_at) return out.skipped.push({ id:l.id, reason:'vazgecti' });
+              put({ lead_id:l.id, wa_id:num(l.phone), kind:'template', template:t.name, body:t.body }); out.sent++;
+            });
+            persist(db); return { data:out, error:null };
           }
         }
         return { data:{ ok:true }, error:null };

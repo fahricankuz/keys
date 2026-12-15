@@ -31,6 +31,7 @@ Language column: **EN** = English (agent-facing), **TR** = Turkish (owner-facing
 |---|---|---|
 | [migrations.md](migrations.md) | TR | Writing and applying migrations (staging plan, apply, production plan, apply), post-apply checks, common errors |
 | [crm-sablonlar.md](crm-sablonlar.md) | TR | CRM person panel, message templates per audience, video and presentation files auto-added to messages |
+| [whatsapp.md](whatsapp.md) | TR | WhatsApp (Meta Cloud API) inbox in the CRM: send, read, bulk templates, consent/opt-out, setup steps for Erdem |
 | [canliya-alma.md](canliya-alma.md) | TR | Go-live checklist and the nine-step release order for the security and store release |
 | [../specs/production-release.md](../specs/production-release.md) | EN | Spec and decisions D1 to D19 of the production release (interview of 2026-11-13) |
 | [../specs/followup-migrations/README.md](../specs/followup-migrations/README.md) | TR | Two migrations that wait until the new site has been live 24 hours, and how to move them |

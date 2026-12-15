@@ -9,15 +9,15 @@ const fns = readdirSync(root + 'supabase/functions').filter((d) => existsSync(`$
 const noJwt = (n) => new RegExp(`\\[functions\\.${n}\\]\\s*\\nverify_jwt = false`).test(cfg);
 
 test('webhook ve zamanlayıcı fonksiyonları JWT doğrulamasız, gizli başlıkla korunur', () => {
-  for (const n of ['push', 'lead-mail', 'mail-send', 'report', 'tufe-sync', 'billing']) {
+  for (const n of ['push', 'lead-mail', 'mail-send', 'report', 'tufe-sync', 'billing', 'whatsapp-hook']) {
     expect(fns, n).toContain(n);
     expect(noJwt(n), `${n}: config.toml'da verify_jwt = false olmalı`).toBe(true);
     expect(readFileSync(`${root}supabase/functions/${n}/index.ts`, 'utf8'), `${n}: gizli başlık denetimi`).toMatch(/safeEqual|REVENUECAT_WEBHOOK_AUTH/);
   }
 });
 
-test('uygulamadan çağrılan fonksiyonlar (welcome, invite-mail, site-invite) jeton doğrulamalı kalır', () => {
-  for (const n of ['welcome', 'invite-mail', 'site-invite']) {
+test('uygulamadan çağrılan fonksiyonlar (welcome, invite-mail, site-invite, whatsapp) jeton doğrulamalı kalır', () => {
+  for (const n of ['welcome', 'invite-mail', 'site-invite', 'whatsapp']) {
     expect(fns).toContain(n);
     expect(noJwt(n), n).toBe(false);
   }

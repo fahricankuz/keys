@@ -64,9 +64,9 @@ export async function loadLeads(){
   return { leads: must(leads) || [], notes: must(notes) || [] };
 }
 
-const FIELDS = ['name', 'phone', 'email', 'company', 'sector', 'plan', 'units', 'yearly', 'monthly_value', 'stage', 'source', 'next_at', 'lost_reason', 'note', 'request_id', 'org_id', 'user_id'];
+const FIELDS = ['name', 'phone', 'email', 'company', 'sector', 'plan', 'units', 'yearly', 'monthly_value', 'stage', 'source', 'next_at', 'lost_reason', 'note', 'request_id', 'org_id', 'user_id', 'wa_consent_at', 'wa_stop_at'];
 export async function saveLead(l){
-  const row = Object.fromEntries(FIELDS.filter((k) => k in l).map((k) => [k, l[k] === '' && ['next_at', 'monthly_value', 'request_id', 'org_id', 'user_id'].includes(k) ? null : l[k]]));
+  const row = Object.fromEntries(FIELDS.filter((k) => k in l).map((k) => [k, l[k] === '' && ['next_at', 'monthly_value', 'request_id', 'org_id', 'user_id', 'wa_consent_at', 'wa_stop_at'].includes(k) ? null : l[k]]));
   row.units = Math.max(1, Number(row.units) || 1);
   if (row.monthly_value != null) row.monthly_value = Number(String(row.monthly_value).replace(',', '.')) || null;
   const c = await db();

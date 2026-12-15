@@ -107,6 +107,8 @@ Branch rules: **no rulesets and no environment reviewers** on GitHub (owner deci
 | `report` | false | `x-anahtar-secret` | cron `anahtar-rapor-aylik`, `anahtar-rapor-yillik` |
 | `tufe-sync` | false | `x-anahtar-secret` | cron `tufe-sync-aylik` |
 | `welcome`, `invite-mail`, `site-invite` | true | user JWT | the app |
+| `whatsapp` | true | user JWT + `admins` row | admin panel (CRM → Gelen kutusu); **not deployed yet**, see [whatsapp.md](whatsapp.md) |
+| `whatsapp-hook` | false | Meta `X-Hub-Signature-256` (`WA_APP_SECRET`) + `WA_VERIFY_TOKEN` | Meta webhook; **not deployed yet** |
 
   Functions read the service key through `_shared/keys.ts` (new `SUPABASE_SECRET_KEYS` first, legacy key as fallback).
 - **Auth settings:** email confirmation **off** (instant sign-up); CAPTCHA **off** (the web Turnstile widget is present but not enforced; phones have none, native Turnstile was removed); password minimum 8 and
@@ -163,7 +165,7 @@ Cron and webhook calls never contain a secret: they call `public.anahtar_call(..
 | Place | Names |
 |---|---|
 | **Supabase Vault** (read by triggers/cron at call time) | `anahtar_functions_url` (setting, not secret), `anahtar_lead_secret`, `anahtar_mail_secret`, `anahtar_push_secret`, `anahtar_report_secret`, `anahtar_tufe_secret`, `anahtar_billing_secret` |
-| **Supabase function secrets** (`supabase secrets set`) | `APP_URL`, `EMAIL_FROM`, `EVDS_KEY`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `LEAD_SECRET`, `MAIL_SECRET`, `WEBHOOK_SECRET` (push), `REPORT_SECRET`, `TUFE_SECRET`, `BILLING_CRON_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`, `FCM_SERVICE_ACCOUNT`, `REVENUECAT_SECRET_KEY`, `REVENUECAT_WEBHOOK_AUTH`, `SENTRY_DSN`, `SENTRY_ENV` (plus the `SUPABASE_*` names Supabase injects itself) |
+| **Supabase function secrets** (`supabase secrets set`) | `APP_URL`, `EMAIL_FROM`, `EVDS_KEY`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `LEAD_SECRET`, `MAIL_SECRET`, `WEBHOOK_SECRET` (push), `REPORT_SECRET`, `TUFE_SECRET`, `BILLING_CRON_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`, `FCM_SERVICE_ACCOUNT`, `REVENUECAT_SECRET_KEY`, `REVENUECAT_WEBHOOK_AUTH`, `WA_ACCESS_TOKEN`, `WA_PHONE_NUMBER_ID`, `WA_BUSINESS_ACCOUNT_ID`, `WA_APP_SECRET`, `WA_VERIFY_TOKEN` (WhatsApp, see [whatsapp.md](whatsapp.md); not set yet), `SENTRY_DSN`, `SENTRY_ENV` (plus the `SUPABASE_*` names Supabase injects itself) |
 | **GitHub** | secrets `EXPO_TOKEN`, `SENTRY_AUTH_TOKEN`; environment secrets `SUPABASE_DB_URL` (staging, production); variables listed in section 3 |
 | **EAS environments** `production` and `preview` | `EXPO_PUBLIC_SENTRY_DSN_MOBILE`, `SENTRY_ORG` (`anahtar`), `SENTRY_PROJECT` (`anahtar-mobile`), `SENTRY_URL` (`https://de.sentry.io/`), `SENTRY_AUTH_TOKEN` (secret), `EXPO_PUBLIC_RC_IOS_KEY`, `EXPO_PUBLIC_RC_ANDROID_KEY`, `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` (publishable, plain text), `EXPO_PUBLIC_APP_ENV`, `GOOGLE_SERVICES_JSON` (secret file). `EXPO_PUBLIC_TURNSTILE_SITE_KEY` was deleted when native Turnstile was removed. The three `EXPO_PUBLIC_SUPABASE_*`/`APP_ENV` values were added on 2026-11-13 for OTA (`eas update` reads only EAS variables) and must stay equal to `app/eas.json` |
 | **Supabase Auth settings** (dashboard) | SMTP password (same mailbox as `SMTP_PASS`); CAPTCHA secret (Turnstile, currently not enforced) |

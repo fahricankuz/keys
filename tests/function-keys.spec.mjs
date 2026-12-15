@@ -70,8 +70,8 @@ test('hiçbir dosya eski anahtar değişkenlerini doğrudan okumaz: yalnız _sha
   expect(readFileSync(ROOT + '_shared/log.ts', 'utf8')).not.toMatch(/keys\.ts/);
 });
 
-test('on fonksiyonun hepsi Deno.serve yerine sentryServe(kendi adı) kullanır; supabase-js yalnız _shared/keys.ts içinde içe aktarılır', () => {
-  expect(fns.sort()).toEqual(['billing', 'invite-mail', 'lead-mail', 'mail-send', 'pos', 'push', 'report', 'site-invite', 'tufe-sync', 'welcome']);
+test('on iki fonksiyonun hepsi Deno.serve yerine sentryServe(kendi adı) kullanır; supabase-js yalnız _shared/keys.ts içinde içe aktarılır', () => {
+  expect(fns.sort()).toEqual(['billing', 'invite-mail', 'lead-mail', 'mail-send', 'pos', 'push', 'report', 'site-invite', 'tufe-sync', 'welcome', 'whatsapp', 'whatsapp-hook']);
   for (const fn of fns) {
     const src = readFileSync(`${ROOT}${fn}/index.ts`, 'utf8');
     expect(src, fn).toContain(`sentryServe('${fn}'`);
@@ -84,7 +84,8 @@ test('on fonksiyonun hepsi Deno.serve yerine sentryServe(kendi adı) kullanır; 
 
 test('gizli başlık adları ve ortam değişkenleri değişmedi (döndürme bir işletim adımıdır)', () => {
   const need = { push: ['WEBHOOK_SECRET', 'x-evim-secret'], 'lead-mail': ['LEAD_SECRET', 'x-anahtar-secret'], 'mail-send': ['MAIL_SECRET', 'x-anahtar-secret'],
-    report: ['REPORT_SECRET', 'x-anahtar-secret'], 'tufe-sync': ['TUFE_SECRET', 'x-anahtar-secret'], billing: ['REVENUECAT_WEBHOOK_AUTH', 'REVENUECAT_SECRET_KEY', 'BILLING_CRON_SECRET', 'x-anahtar-secret'] };
+    report: ['REPORT_SECRET', 'x-anahtar-secret'], 'tufe-sync': ['TUFE_SECRET', 'x-anahtar-secret'], billing: ['REVENUECAT_WEBHOOK_AUTH', 'REVENUECAT_SECRET_KEY', 'BILLING_CRON_SECRET', 'x-anahtar-secret'],
+    'whatsapp-hook': ['WA_APP_SECRET', 'WA_VERIFY_TOKEN', 'x-hub-signature-256'] };
   for (const [fn, names] of Object.entries(need)) {
     const src = readFileSync(`${ROOT}${fn}/index.ts`, 'utf8');
     for (const n of names) expect(src, `${fn}: ${n}`).toContain(n);

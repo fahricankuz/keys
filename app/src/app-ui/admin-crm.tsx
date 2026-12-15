@@ -19,11 +19,16 @@ import { fonts, useBreakpoint, useColors } from '../ui/theme';
 import { Card, Empty, Icon, Label, Muted, Row, Seg, Stack } from './blocks';
 import { ContactTab } from './admin-crm-iletisim';
 import { Templates } from './admin-crm-sablon';
+import { Inbox, LeadChat, useWaMessages, useWaTemplates } from './admin-crm-mesaj';
+import { unreadCount } from '../domain/wa-inbox';
 
 const day = (v?: string) => (v ? fmtFull(parse(String(v).slice(0, 10))) : '');
 const blank = (o: any = {}) => ({ name: '', phone: '', email: '', company: '', sector: '', plan: 'bes', units: '1', yearly: false, monthly_value: '', stage: 'yeni', source: 'diger', next_at: '', lost_reason: '', note: '', ...o });
 const tag = (fu: string | null) => (fu === 'due' ? t('Takip günü') : fu === 'idle' ? t('30+ gün sessiz') : '');
 const sub = (l: any) => [l.company, planLabel(l.plan) + (l.plan !== 'kurumsal' ? ' · ' + t('{n} mülk', { n: l.units }) : '')].filter(Boolean).join(' · ');
+
+/** Kişi panelindeki WhatsApp sekmesinde okunmamış gelen mesaj sayısı. */
+const waBadge = (wa: any, lead: any) => { const n = wa.data && lead.id ? unreadCount(wa.data.messages.filter((m: any) => m.lead_id === lead.id)) : 0; return n ? ' · ' + n : ''; };
 
 function Avatar({ name, size = 40 }: { name: string; size?: number }) {
   const c = useColors();
@@ -128,6 +133,11 @@ function Info({ init, onSaved, onDeleted }: { init: any; onSaved: (saved: any) =
         <Seg scroll value={f.stage} onChange={(v) => set('stage', v)} options={STAGES().map((s) => [s.key, s.label] as [string, string])} /></View>
       {f.stage === 'kaybedildi' ? <Field label={t('Kaybedilme nedeni')} value={f.lost_reason} onChangeText={(v) => set('lost_reason', v)} maxLength={300} /> : null}
       <View style={{ gap: 4 }}><Label>{t('Kaynak')}</Label><Seg scroll value={f.source} onChange={(v) => set('source', v)} options={SOURCES() as [string, string][]} /></View>
+      {'wa_consent_at' in init ? (
+        <View style={{ gap: 4 }}><Label>{t('WhatsApp izni')}</Label>
+          <Seg value={f.wa_consent_at ? 'var' : 'yok'} onChange={(v) => setF({ ...f, wa_consent_at: v === 'var' ? (f.wa_consent_at || new Date().toISOString()) : null, wa_stop_at: v === 'var' ? null : f.wa_stop_at })} options={[['yok', t('İzin yok')], ['var', t('İzin var')]]} />
+          <Muted>{f.wa_stop_at ? t('Kişi WhatsApp’tan vazgeçti (DUR). Yeniden izin verdiyse “İzin var”ı seç.') : t('Toplu WhatsApp şablonu yalnız izin işaretli kişilere gider. Ticari ileti izni (İYS ya da yazılı onay) kaydı sende olmalı.')}</Muted></View>
+      ) : null}
       <Field label={t('Not')} value={f.note} onChangeText={(v) => set('note', v)} multiline maxLength={2000} />
       <Row wrap>
         <Button title={t('Kaydet')} loading={busy} disabled={!f.name.trim()} onPress={save} />
@@ -158,7 +168,7 @@ function Notes({ lead, notes, onDone }: { lead: any; notes: any[]; onDone: () =>
 }
 
 /** Kişi paneli: İletişim, Bilgiler, Notlar. Yeni kişide yalnız Bilgiler; kaydedince İletişim açılır. */
-function LeadPanel({ lead, notes, data, tab, setTab, onDone, onSaved, onClose }: { lead: any; notes: any[]; data: any; tab: string; setTab: (t: string) => void; onDone: () => void; onSaved: (l: any) => void; onClose: () => void }) {
+function LeadPanel({ lead, notes, data, wa, templates, tab, setTab, onDone, onSaved, onClose }: { lead: any; notes: any[]; data: any; wa: any; templates: any; tab: string; setTab: (t: string) => void; onDone: () => void; onSaved: (l: any) => void; onClose: () => void }) {
   const c = useColors();
   const isNew = !lead.id;
   const fu = followUp(lead);
@@ -181,9 +191,10 @@ function LeadPanel({ lead, notes, data, tab, setTab, onDone, onSaved, onClose }:
           {lead.phone ? <Button kind="quiet" title={t('Ara')} onPress={() => Linking.openURL('tel:' + String(lead.phone).replace(/\s/g, '')).catch(() => {})} icon={<Icon name="phone" size={14} />} style={{ minHeight: 28, paddingHorizontal: 10 }} /> : null}
         </Row>
       ) : null}
-      {!isNew ? <Seg value={tab} onChange={setTab} options={[['iletisim', t('İletişim')], ['bilgi', t('Bilgiler')], ['not', t('Notlar') + (notes.length ? ' · ' + notes.length : '')]]} /> : null}
+      {!isNew ? <Seg value={tab} onChange={setTab} options={[['iletisim', t('İletişim')], ['wa', 'WhatsApp' + waBadge(wa, lead)], ['bilgi', t('Bilgiler')], ['not', t('Notlar') + (notes.length ? ' · ' + notes.length : '')]]} /> : null}
       {isNew || tab === 'bilgi' ? <Info key={lead.id || 'yeni'} init={lead} onSaved={onSaved} onDeleted={onClose} /> : null}
       {!isNew && tab === 'iletisim' ? <ContactTab key={lead.id} lead={lead} data={data} onDone={onDone} /> : null}
+      {!isNew && tab === 'wa' ? <LeadChat lead={lead} wa={wa} templates={templates} /> : null}
       {!isNew && tab === 'not' ? <Notes lead={lead} notes={notes} onDone={onDone} /> : null}
     </Card>
   );
@@ -214,13 +225,15 @@ export function Crm({ seed, clearSeed }: { seed?: any; clearSeed?: () => void })
   const [d, setD] = useState<any>(null);
   const [tpl, setTpl] = useState<any>({ templates: {}, assets: [], unavailable: true });
   const [err, setErr] = useState<string | null>(null);
-  const [view, setView] = useState<'pano' | 'sablon'>('pano');
+  const [view, setView] = useState<'pano' | 'mesaj' | 'sablon'>('pano');
   const [open, setOpen] = useState<any>(seed ? blank(seed) : null);
   const [tab, setTab] = useState(seed ? 'bilgi' : 'iletisim');
   const [q, setQ] = useState('');
   const [f, setF] = useState('all');
   const load = useCallback(() => loadLeads().then((x) => { setD(x); setErr(null); }).catch((e) => setErr(humanError(e))), []);
   const loadTpl = useCallback(() => loadTemplates().then(setTpl).catch(() => setTpl({ templates: {}, assets: [], unavailable: true })), []);
+  const wa = useWaMessages(view === 'mesaj' || tab === 'wa' ? 8000 : 30000);
+  const waTpl = useWaTemplates(tab === 'wa' && !!open);
   useEffect(() => { load(); loadTpl(); }, [load, loadTpl]);
   useEffect(() => { if (seed) { setOpen(blank(seed)); setTab('bilgi'); clearSeed?.(); } }, [seed]);
   const leads = useMemo(() => (d ? d.leads : []), [d]);
@@ -241,16 +254,17 @@ export function Crm({ seed, clearSeed }: { seed?: any; clearSeed?: () => void })
     try { await setStage(l.id, next); load(); } catch (e) { setErr(humanError(e)); }
   };
   const panel = cur ? (
-    <LeadPanel key={cur.id || 'yeni'} lead={cur} data={tpl} tab={tab} setTab={setTab} notes={d.notes.filter((n: any) => n.lead_id === cur.id)}
+    <LeadPanel key={cur.id || 'yeni'} lead={cur} data={tpl} wa={wa} templates={waTpl} tab={tab} setTab={setTab} notes={d.notes.filter((n: any) => n.lead_id === cur.id)}
       onDone={load} onSaved={(s) => { load(); if (!cur.id && s && s.id) edit(s, 'iletisim'); }} onClose={() => { setOpen(null); load(); }} />
   ) : null;
 
   const head = (
     <Row between wrap>
-      <Seg value={view} onChange={(v) => setView(v as any)} options={[['pano', t('Pano')], ['sablon', t('Şablonlar')]]} />
+      <Seg value={view} onChange={(v) => setView(v as any)} options={[['pano', t('Pano')], ['mesaj', t('Gelen kutusu') + (wa.data && unreadCount(wa.data.messages) ? ' · ' + unreadCount(wa.data.messages) : '')], ['sablon', t('Şablonlar')]]} />
       {view === 'pano' && !cur ? <Button title={t('Kişi ekle')} onPress={() => edit(blank(), 'bilgi')} icon={<Icon name="plus" size={16} color={c.accentInk} />} /> : null}
     </Row>
   );
+  if (view === 'mesaj') return <Stack gap={14}>{head}<Inbox leads={leads} wa={wa} /></Stack>;
   if (view === 'sablon') return <Stack gap={14}>{head}<Templates data={tpl} reload={loadTpl} /></Stack>;
 
   const stats = (

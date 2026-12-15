@@ -26,3 +26,7 @@ verify_jwt = false
 verify_jwt = false
 [functions.pos]
 verify_jwt = false
+# whatsapp-hook: Meta (WhatsApp Cloud API) çağırır, oturum jetonu taşımaz; istek X-Hub-Signature-256 imzasıyla doğrulanır.
+# whatsapp: yönetici panelinden kullanıcının jetonuyla çağrılır (varsayılan: jeton doğrulanır; ayrıca yönetici kaydı aranır).
+[functions.whatsapp-hook]
+verify_jwt = false
