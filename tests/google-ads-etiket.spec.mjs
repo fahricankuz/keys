@@ -86,7 +86,7 @@ test('ilk ziyaret: bant çıkar, Google\'a istek gitmez; Reddet: tercih saklanı
 test('Kabul et: Google etiketi yüklenir (GTM ve AW yapılandırması), dönüşüm yalnız şimdi gönderilir; sonraki ziyarette yeniden sorulmaz', async ({ page }) => {
   const istekler = await sayfa(page);
   await page.goto(SITE + '/');
-  await page.getByRole('button', { name: 'Kabul et' }).click();
+  await page.getByRole('button', { name: 'Tümünü Kabul Et' }).click();
   await expect.poll(() => istekler.length).toBeGreaterThan(0);
   expect(istekler[0]).toBe('https://www.googletagmanager.com/gtag/js?id=GTM-WJ2H39XD');
   const dl = await page.evaluate(() => window.dataLayer.map((x) => Array.from(x)));
@@ -111,7 +111,7 @@ test('Global Privacy Control sinyali: bant çıkmaz, hiçbir şey yüklenmez, d�
 test('"Çerez tercihlerini değiştir" bağlantısı bandı yeniden açar; onaydan sonra Reddet seçilirse sayfa yeniden açılır ve Google betiği yüklenmez', async ({ page }) => {
   const istekler = await sayfa(page);
   await page.goto(SITE + '/');
-  await page.getByRole('button', { name: 'Kabul et' }).click();
+  await page.getByRole('button', { name: 'Tümünü Kabul Et' }).click();
   await expect.poll(() => istekler.length).toBeGreaterThan(0);
   await page.locator('#ac').click();
   await page.getByRole('button', { name: 'Reddet' }).click();
@@ -148,7 +148,7 @@ test('gizlilik politikası: eski "çerez bandı gerekmez / reklam çerezi kullan
   const g = read('app/public/gizlilik/index.html');
   expect(g).not.toMatch(/çerez bandı gerekmez/);
   expect(g).not.toContain('theme and language; no advertising or tracking cookies');
-  for (const k of ['Google Ads', 'KVKK m. 5/1', 'Global Privacy Control', 'data-cerez-ac', 'Mobil uygulamada reklam ya da takip çerezi', '10 Aralık 2026']) expect(g, k).toContain(k);
+  for (const k of ['Google Ads', 'KVKK m. 5/1', 'Global Privacy Control', 'data-cerez-ac', 'Mobil uygulamada reklam ya da takip çerezi', '19 Aralık 2026']) expect(g, k).toContain(k);
   expect((g.match(/data-cerez-ac/g) || []).length).toBeGreaterThanOrEqual(2);          // Türkçe ve İngilizce bölüm
 });
 
