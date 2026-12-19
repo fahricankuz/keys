@@ -4,7 +4,7 @@ Yönetici paneli → CRM. Telefonda liste, webde aşama sütunları ve yanda ki�
 
 ## Kişi paneli
 - **İletişim:** kişinin kitlesine (sektör; sektör yoksa bireysel paketlerde "Bireysel", diğerinde "Genel") göre hazır mesaj gelir. Ad, kurum, paket ve
-  o kitleye yüklenmiş video/sunum bağlantıları otomatik doldurulur. Mesaj düzenlenebilir. "WhatsApp Business'ta aç" mesajı dolu açar (wa.me),
+  kitleye uygun anahtar.io sayfasının bağlantısı otomatik doldurulur. Mesaj düzenlenebilir. "WhatsApp Business'ta aç" mesajı dolu açar (wa.me),
   "E-posta" panel içi yazma penceresini (`MailComposer`) hazır konu ve metinle açar. Kendiliğinden gönderim yoktur; kişiye hiçbir şey otomatik gitmez.
   WhatsApp açılınca kişiye "WhatsApp şablonu açıldı" notu düşer (son temas güncellenir).
 - **Bilgiler:** eski form (ad, telefon, e-posta, kurum, sektör, paket, adet, aşama, kaynak, not). Yeni kişi kaydedilince İletişim açılır.
@@ -12,15 +12,17 @@ Yönetici paneli → CRM. Telefonda liste, webde aşama sütunları ve yanda ki�
 
 ## Şablonlar sekmesi
 Kitle seçilir (Genel, Bireysel, Site ve bina yönetimi, AVM, GYO, Depo ve lojistik, Emlak ofisi, Aile ofisi, Diğer).
-- Metin: WhatsApp mesajı, e-posta konusu ve metni. Yer tutucular: `{ad}`, `{kurum}`, `{paket}`, `{video}`, `{sunum}`.
-  `{video}` / `{sunum}` yazılmazsa bağlantılar metnin sonuna eklenir. "Önerilen metne dön" yerleşik metni geri getirir.
-- Dosyalar: video (mp4, mov), PDF ve sunum (ppt, pptx); dosya başına en çok 40 MB, kitle başına en çok 6. İstenince silinip yenisi yüklenir.
+- Metin: WhatsApp mesajı, e-posta konusu ve metni. Yer tutucular: `{ad}`, `{kurum}`, `{paket}`, `{sayfa}`.
+  "Önerilen metne dön" yerleşik metni geri getirir.
+- `{sayfa}`, kitleye uygun anahtar.io sayfasıdır (`PAGES`, `app/src/domain/crm-sablon.js`). WhatsApp ve e-postada önizlemede anahtar.io görünür
+  (dosya bağlantısı değil). Genel: `/destek/#videolar`, Bireysel: `/cozumler/mulk-sahibi/#video`, Site: `/cozumler/site-yonetimi/#video`,
+  AVM, GYO, Depo, Emlak ofisi, Aile ofisi: kendi çözüm sayfası, Diğer: ana sayfa. Sayfasında video olmayan kitlelerde hazır metin videodan söz etmez.
+  Sayfaya video eklenince `PAGES` içinde `video: true` yapılır. Eski kayıtlı metinlerdeki `{video}` aynı bağlantıya dönüşür, `{sunum}` boş kalır.
+- Dosya yükleme yoktur (önceki sürümde vardı, kaldırıldı).
 
 ## Teknik
-- Migration `crm_sablonlar`: `crm_templates` (kitle başına bir kayıt), `crm_assets` (dosya kaydı), herkese açık okunan `crm-icerik` kovası.
-  Tablolar ve yükleme/silme yalnız yönetici (`is_admin()`); kova okuması herkese açık (müşteriye giden bağlantı açılabilsin).
-  Test: `tests/crm-sablonlar.sql.spec.mjs`.
+- Migration `crm_sablonlar`: `crm_templates` (kitle başına bir kayıt), `crm_assets` ve `crm-icerik` kovası. Uygulama artık yalnız `crm_templates`
+  kullanır; `crm_assets` ve kova boş duruyor (zararsız, sonraki ayrı PR'da migration ile kaldırılabilir). Test: `tests/crm-sablonlar.sql.spec.mjs`.
 - Yerleşik metinler `app/src/domain/crm-sablon.js` içindedir; `crm_templates` yalnız yöneticinin değiştirdiği metni tutar. Site migration'dan önce
-  yayınlanırsa tablolar yoktur: ekran yerleşik metinlerle çalışır, metin kaydı ve dosya yükleme kapalı kalır (uyarı gösterilir).
-- Dosya yükleme sınırı Storage genel sınırından (varsayılan 50 MB) küçük olmalıdır; kova sınırı 40 MB.
-- Testler: `tests/crm-sablon.spec.mjs` (doldurma, kitle, dosya denetimi), `tests/crm.app.spec.mjs` (ekran akışı).
+  yayınlanırsa tablo yoktur: ekran yerleşik metinlerle çalışır, metin kaydı kapalı kalır (uyarı gösterilir).
+- Testler: `tests/crm-sablon.spec.mjs` (doldurma, kitle, sayfa bağlantıları), `tests/crm.app.spec.mjs` (ekran akışı).

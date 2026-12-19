@@ -1,4 +1,4 @@
-// CRM şablonları: kitle seçimi, değişken doldurma, dosya bağlantıları ve dosya denetimi (app/src/domain/crm-sablon.js).
+// CRM şablonları: kitle seçimi, değişken doldurma, sayfa bağlantıları (app/src/domain/crm-sablon.js).
 import { test, expect } from '@playwright/test';
 import { build } from 'esbuild';
 import { mkdtempSync } from 'node:fs';
@@ -29,22 +29,28 @@ test('kitle: sektör varsa sektör, bireysel pakette bireysel, yoksa genel', () 
   expect(Object.keys(M.DEFAULTS).sort()).toEqual([...M.SEGMENT_KEYS].sort());
 });
 
-test('doldurma: ad ve kurum yerine konur; ad yoksa boşluk kalmaz; video ve sunum bağlantıları yerleşir', () => {
-  const assets = [{ kind: 'video', title: 'Site tanıtımı', url: 'https://x/v.mp4' }, { kind: 'sunum', title: 'Site sunumu', url: 'https://x/s.pdf' }];
-  const r = M.fillTemplate({ wa_text: 'Merhaba {ad}, {kurum} için\n\n{video}\n\n{sunum}', mail_subject: '{kurum} için', mail_body: 'Merhaba {ad},\n{video}' }, { name: 'Selin Yılmaz', company: 'Atakum Sitesi' }, assets);
-  expect(r.wa).toBe('Merhaba Selin, Atakum Sitesi için\n\nSite tanıtımı: https://x/v.mp4\n\nSite sunumu: https://x/s.pdf');
+test('doldurma: ad ve kurum yerine konur; ad yoksa boşluk kalmaz; {sayfa} kitlenin anahtar.io sayfası olur', () => {
+  const r = M.fillTemplate({ wa_text: 'Merhaba {ad}, {kurum} için\n\n{sayfa}', mail_subject: '{kurum} için', mail_body: 'Merhaba {ad},\n{sayfa}' }, { name: 'Selin Yılmaz', company: 'Atakum Sitesi' }, 'site');
+  expect(r.wa).toBe('Merhaba Selin, Atakum Sitesi için\n\nhttps://anahtar.io/cozumler/site-yonetimi/#video');
   expect(r.subject).toBe('Atakum Sitesi için');
-  expect(r.body).toBe('Merhaba Selin,\nSite tanıtımı: https://x/v.mp4\n\nSite sunumu: https://x/s.pdf');   // {sunum} yok: sonuna eklenir
-  const e = M.fillTemplate({ wa_text: 'Merhaba {ad}, selam', mail_subject: 's', mail_body: 'b' }, { name: '' }, []);
+  expect(r.body).toBe('Merhaba Selin,\nhttps://anahtar.io/cozumler/site-yonetimi/#video');
+  const e = M.fillTemplate({ wa_text: 'Merhaba {ad}, selam', mail_subject: 's', mail_body: 'b' }, { name: '' });
   expect(e.wa).toBe('Merhaba, selam');
-  expect(M.fillTemplate({ wa_text: 'x {kurum}', mail_subject: '', mail_body: '' }, {}, []).wa).toBe('x kurumunuz');
+  expect(M.fillTemplate({ wa_text: 'x {kurum}', mail_subject: '', mail_body: '' }, {}).wa).toBe('x kurumunuz');
+  // eski metinler: {video} sayfa bağlantısıdır, {sunum} boş kalır
+  expect(M.fillTemplate({ wa_text: 'a {video}\n\n{sunum}', mail_subject: '', mail_body: '' }, {}, 'genel').wa).toBe('a https://anahtar.io/destek/#videolar');
 });
 
-test('dosya yoksa {video} ve {sunum} boş kalır, metinde yer tutucu görünmez', () => {
+test('sayfa bağlantıları: her kitlenin sayfası var; video yoksa metin videodan söz etmez', () => {
+  expect(Object.keys(M.PAGES).sort()).toEqual([...M.SEGMENT_KEYS].sort());
+  expect(M.pageFor('bireysel').url).toBe('https://anahtar.io/cozumler/mulk-sahibi/#video');
+  expect(M.pageFor('bilinmeyen').url).toBe('https://anahtar.io/destek/#videolar');
   for (const [k, tp] of Object.entries(M.DEFAULTS)){
-    const r = M.fillTemplate(tp, { name: 'Ali', company: 'Firma' }, []);
+    const r = M.fillTemplate(tp, { name: 'Ali', company: 'Firma' }, k);
     for (const s of [r.wa, r.subject, r.body]) expect(s, k).not.toMatch(/[{}]/);
-    expect(r.wa.length).toBeGreaterThan(40);
+    expect(r.wa, k).toContain(M.pageFor(k).url);
+    expect(r.body, k).toContain(M.pageFor(k).url);
+    if (!M.pageFor(k).video) expect(r.wa + r.body, k).not.toMatch(/video/i);
   }
 });
 
@@ -62,14 +68,4 @@ test('şablon seçimi: kayıt varsa kayıt, yoksa yerleşik', () => {
   expect(M.templateFor(rec, 'site')).toEqual({ wa_text: 'W', mail_subject: 'S', mail_body: 'B' });
   expect(M.templateFor(rec, 'avm')).toEqual(M.DEFAULTS.avm);
   expect(M.templateFor({}, 'bilinmeyen')).toEqual(M.DEFAULTS.genel);
-});
-
-test('dosya denetimi: tür, 40 MB sınırı ve kitle başına 6 dosya', () => {
-  expect(M.checkAsset({ name: 'a.mp4', size: 1000, mimeType: 'video/mp4' })).toBe(null);
-  expect(M.checkAsset({ name: 'a.PDF', size: 1000 })).toBe(null);
-  expect(M.checkAsset({ name: 'a.exe', size: 10 })).toMatch(/Yalnız/);
-  expect(M.checkAsset({ name: 'a.mp4', size: 41 * 1024 * 1024 })).toMatch(/40/);
-  expect(M.checkAsset({ name: 'a.mp4', size: 1 }, 6)).toMatch(/6/);
-  expect(M.assetKind('video/mp4', 'x')).toBe('video');
-  expect(M.assetKind('application/pdf', 'x.pdf')).toBe('sunum');
 });

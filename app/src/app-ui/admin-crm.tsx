@@ -212,7 +212,7 @@ export function Crm({ seed, clearSeed }: { seed?: any; clearSeed?: () => void })
   const c = useColors();
   const { desktop } = useBreakpoint();
   const [d, setD] = useState<any>(null);
-  const [tpl, setTpl] = useState<any>({ templates: {}, assets: [], unavailable: true });
+  const [tpl, setTpl] = useState<any>({ templates: {}, unavailable: true });
   const [err, setErr] = useState<string | null>(null);
   const [view, setView] = useState<'pano' | 'sablon'>('pano');
   const [open, setOpen] = useState<any>(seed ? blank(seed) : null);
@@ -220,7 +220,7 @@ export function Crm({ seed, clearSeed }: { seed?: any; clearSeed?: () => void })
   const [q, setQ] = useState('');
   const [f, setF] = useState('all');
   const load = useCallback(() => loadLeads().then((x) => { setD(x); setErr(null); }).catch((e) => setErr(humanError(e))), []);
-  const loadTpl = useCallback(() => loadTemplates().then(setTpl).catch(() => setTpl({ templates: {}, assets: [], unavailable: true })), []);
+  const loadTpl = useCallback(() => loadTemplates().then(setTpl).catch(() => setTpl({ templates: {}, unavailable: true })), []);
   useEffect(() => { load(); loadTpl(); }, [load, loadTpl]);
   useEffect(() => { if (seed) { setOpen(blank(seed)); setTab('bilgi'); clearSeed?.(); } }, [seed]);
   const leads = useMemo(() => (d ? d.leads : []), [d]);
@@ -273,7 +273,7 @@ export function Crm({ seed, clearSeed }: { seed?: any; clearSeed?: () => void })
         <Field label={t('Ara')} value={q} onChangeText={setQ} placeholder={t('Ad, kurum, telefon')} />
         {shown.length ? shown.map((l: any) => <LeadRow key={l.id} l={l} onOpen={() => edit(l, 'bilgi')} onContact={() => edit(l, 'iletisim')} />)
           : leads.length ? <Empty>{t('Bu filtrede kimse yok.')}</Empty>
-          : <Card gap={8}><Text v="small" style={{ fontFamily: fonts.bodyBold }}>{t('Henüz kişi yok')}</Text><Muted>{t('İlk potansiyel aboneyi ekle; ona göre hazır mesaj ve dosyalar gelir.')}</Muted><Button kind="ghost" title={t('İlk kişiyi ekle')} onPress={() => edit(blank(), 'bilgi')} style={{ alignSelf: 'flex-start' }} /></Card>}
+          : <Card gap={8}><Text v="small" style={{ fontFamily: fonts.bodyBold }}>{t('Henüz kişi yok')}</Text><Muted>{t('İlk potansiyel aboneyi ekle; ona göre hazır mesaj gelir.')}</Muted><Button kind="ghost" title={t('İlk kişiyi ekle')} onPress={() => edit(blank(), 'bilgi')} style={{ alignSelf: 'flex-start' }} /></Card>}
         {foot}
       </Stack>
     );
