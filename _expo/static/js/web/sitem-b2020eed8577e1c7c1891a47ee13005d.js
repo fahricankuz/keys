@@ -1,0 +1,3 @@
+var _sentryDebugIds,_sentryDebugIdIdentifier;void 0===_sentryDebugIds&&(_sentryDebugIds={});try{var stack=(new Error).stack;stack&&(_sentryDebugIds[stack]="1ce7dc4c-c4c6-4412-9b90-293373a1aac0",_sentryDebugIdIdentifier="sentry-dbid-1ce7dc4c-c4c6-4412-9b90-293373a1aac0")}catch(e){}
+__d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{value:!0}),Object.defineProperty(e,"default",{enumerable:!0,get:function(){return f}});var t=r(d[0]),n=r(d[1]),u=r(d[2]),s=r(d[3]),c=r(d[4]);function f(){return(0,s.useStore)(),(0,u.siteResidentOnly)()?(0,c.jsx)(t.Redirect,{href:"/uygulama"}):(0,c.jsx)(n.ResidentSiteScreen,{})}},800,[833,929,908,887,6]);
+//# debugId=1ce7dc4c-c4c6-4412-9b90-293373a1aac0
