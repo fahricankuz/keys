@@ -32,7 +32,7 @@ const BALANCE: any = Platform.OS === 'web' ? { textWrap: 'balance' } : null;
 export function Display({ children, size, color, style, center, level }: { children: ReactNode; size: number; color?: string; style?: any; center?: boolean; level?: 1 | 2 | 3 }) {
   const c = useColors();
   return (
-    <RNText {...(level ? ({ role: 'heading', 'aria-level': level } as any) : null)} style={[{ fontFamily: fonts.siteBold, fontSize: size, lineHeight: Math.round(size * 1.08), letterSpacing: -size * (size > 40 ? 0.035 : 0.02), color: color ?? c.ink, textAlign: center ? 'center' : undefined, ...BALANCE }, style]}>
+    <RNText {...(level ? ({ role: 'heading', 'aria-level': level } as any) : null)} style={[{ fontFamily: fonts.siteBold, fontSize: size, lineHeight: Math.round(size * 1.08), letterSpacing: -size * (size >= 64 ? 0.035 : size > 40 ? 0.026 : 0.02), color: color ?? c.ink, textAlign: center ? 'center' : undefined, ...BALANCE }, style]}>
       {children}
     </RNText>
   );
@@ -60,7 +60,7 @@ function Pill({ children, bg, size }: { children: ReactNode; bg: string; size: n
 
 /* ---------------- başlık ---------------- */
 
-function Hero({ scrollTo }: { go: (p: string) => void; scrollTo: (k: string) => void }) {
+function Hero({ go, scrollTo }: { go: (p: string) => void; scrollTo: (k: string) => void }) {
   const c = useColors();
   const { phone, width } = useBreakpoint();
   const wide = width >= 1100;
@@ -90,7 +90,10 @@ function Hero({ scrollTo }: { go: (p: string) => void; scrollTo: (k: string) => 
           <Text v="body" style={{ fontSize: phone ? 15.5 : 20, lineHeight: phone ? 22 : 28, textAlign: 'center' }} color={c.muted}>
             {t('anahtar, kira ve site yönetimi uygulamasıdır. Sözleşme, ödeme, depozito, arıza ve belgeler tek uygulamada; mülk sahibi, kiracı ve yönetici aynı kayda kendi taraflarından bakar.')}
           </Text>
-          <Button kind="ghost" title={t('Fiyatları gör')} onPress={() => scrollTo('fiyat')} style={{ alignSelf: 'center' }} />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10 }}>
+            <Button kind="primary" title={t('Ücretsiz dene')} onPress={() => go('/kayit')} />
+            <Button kind="ghost" title={t('Fiyatları gör')} onPress={() => scrollTo('fiyat')} />
+          </View>
           <Text v="small" muted style={{ textAlign: 'center', fontSize: phone ? 13 : 14 }}>{[t('1 ay ücretsiz deneme'), t('Konut, ofis, mağaza, depo')].join(' · ')}</Text>
         </Reveal>
       </View>
@@ -570,7 +573,7 @@ export function Footer({ scrollTo }: { scrollTo: (k: string) => void }) {
   ];
   return (
     <View style={{ backgroundColor: c.deepA }}>
-      <Container style={{ paddingTop: phone ? 56 : 88, paddingBottom: 28, gap: phone ? 40 : 64 }}>
+      <Container style={{ paddingTop: phone ? 56 : 88, paddingBottom: phone ? 76 : 28, gap: phone ? 40 : 64 }}>
         <View style={{ flexDirection: phone ? 'column' : 'row', justifyContent: 'space-between', gap: phone ? 36 : 48 }}>
           <View style={{ gap: 14, maxWidth: 300 }}>
             <PressScale onPress={() => scrollTo('top')} accessibilityRole="link" {...webHref('/')} accessibilityLabel={t('Ana sayfa')} style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}><Wordmark size={28} color={c.heroInk} /></PressScale>
@@ -587,10 +590,10 @@ export function Footer({ scrollTo }: { scrollTo: (k: string) => void }) {
           <View style={{ gap: 36, alignItems: phone ? 'flex-start' : 'flex-end', flex: phone ? undefined : 1 }}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: phone ? 32 : 72, justifyContent: phone ? 'flex-start' : 'flex-end' }}>
             {cols.map(([head, links]) => (
-              <View key={head} style={{ gap: 6, minWidth: 140 }}>
+              <View key={head} style={{ gap: phone ? 0 : 2, minWidth: 140 }}>
                 <Text v="small" color={c.heroInk} style={{ fontFamily: fonts.bodyBold, marginBottom: 6 }}>{head}</Text>
                 {links.map(([label, run, href]) => (
-                  <PressScale key={label} accessibilityRole="link" {...(href ? webHref(href) : null)} onPress={href && Platform.OS === 'web' ? undefined : run} style={{ minHeight: 44, justifyContent: 'center' }}><Text v="small" color={c.heroMuted}>{label}</Text></PressScale>
+                  <PressScale key={label} accessibilityRole="link" {...(href ? webHref(href) : null)} onPress={href && Platform.OS === 'web' ? undefined : run} style={{ minHeight: phone ? 44 : 34, justifyContent: 'center' }}><Text v="small" color={c.heroMuted}>{label}</Text></PressScale>
                 ))}
               </View>
             ))}
@@ -621,10 +624,10 @@ export function ToTop({ show, onPress }: { show: boolean; onPress: () => void })
   const c = useColors();
   const anim: any = { transitionProperty: 'opacity, transform', transitionDuration: '500ms', transitionTimingFunction: EASE };
   return (
-    <View pointerEvents={show ? 'box-none' : 'none'} style={[{ position: 'absolute', right: 20, bottom: 20, opacity: show ? 1 : 0, transform: [{ translateY: show ? 0 : 16 }, { scale: show ? 1 : 0.85 }] }, anim]}>
+    <View pointerEvents={show ? 'box-none' : 'none'} style={[{ position: 'absolute', right: 16, bottom: 16, opacity: show ? 1 : 0, transform: [{ translateY: show ? 0 : 16 }, { scale: show ? 1 : 0.95 }] }, anim]}>
       <PressScale onPress={onPress} accessibilityRole="button" accessibilityLabel={t('Yukarı çık')} scaleTo={0.92}
-        style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center', boxShadow: shadows.lift }}>
-        <View style={{ transform: [{ rotate: '90deg' }] }}><Icon name="back" size={22} color={c.accentInk} /></View>
+        style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, alignItems: 'center', justifyContent: 'center', boxShadow: shadows.soft }}>
+        <View style={{ transform: [{ rotate: '90deg' }] }}><Icon name="back" size={20} color={c.ink} /></View>
       </PressScale>
     </View>
   );
