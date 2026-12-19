@@ -31,7 +31,7 @@ export default function SegmentPage() {
   const amount = s.plan === 'tek' || s.plan === 'kiraci' ? demo('₺28.500', '$950') : s.plan === 'bes' ? demo('₺142.000', '$4,700') : demo('₺2.480.000', '$82,000');
   const label = s.plan === 'tek' || s.plan === 'kiraci' ? t('Bu ayın kirası · son gün 5 Kasım') : t('Bu ay tahsil edilen · tüm portföy');
   const card = (children: any, key?: string) => (
-    <View key={key} style={{ flexGrow: 1, flexBasis: phone ? '100%' : 280, backgroundColor: c.surface, borderRadius: 26, borderWidth: 1, borderColor: c.line, padding: phone ? 18 : 24, gap: 10 }}>{children}</View>
+    <View key={key} style={{ flexGrow: 1, flexBasis: phone ? 'auto' : 280, backgroundColor: c.surface, borderRadius: 26, borderWidth: 1, borderColor: c.line, padding: phone ? 18 : 24, gap: 10 }}>{children}</View>
   );
   return (
     <SitePage>
