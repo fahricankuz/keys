@@ -73,7 +73,7 @@
     var b = document.createElement('button');
     b.type = 'button';
     b.textContent = yazi;
-    b.style.cssText = 'flex:1 1 140px;min-height:44px;border-radius:999px;padding:0 20px;font:700 15px/1 Inter,system-ui,sans-serif;cursor:pointer;border:2px solid #1D1A19;'
+    b.style.cssText = 'flex:1 1 auto;white-space:nowrap;min-height:44px;border-radius:999px;padding:0 20px;font:700 15px/1 Inter,system-ui,sans-serif;cursor:pointer;border:2px solid #1D1A19;'
       + (dolu ? 'background:#C8302E;border-color:#C8302E;color:#FAF5F0' : 'background:transparent;color:#1D1A19');
     b.addEventListener('click', fn);
     return b;
@@ -89,7 +89,11 @@
       + 'border:1px solid #E8DDD5;border-radius:20px;padding:18px;box-shadow:0 8px 30px rgba(29,26,25,.25);font:400 14px/1.5 Inter,system-ui,sans-serif';
     var p = document.createElement('p');
     p.style.cssText = 'margin:0 0 14px';
-    p.appendChild(document.createTextNode('Reklamlarımızdan kaç kişinin kayıt olduğunu ölçmek için Google Ads çerezleri kullanabilir miyiz? Kabul etmezsen Google’a hiçbir şey gönderilmez. '));
+    var h = document.createElement('strong');
+    h.style.cssText = 'display:block;margin:0 0 6px;font-size:16px';
+    h.textContent = 'Gizliliğinize değer veriyoruz';
+    p.appendChild(h);
+    p.appendChild(document.createTextNode('Tarama deneyiminizi geliştirmek, kişiselleştirilmiş reklamlar ya da içerikler sunmak ve trafiğimizi analiz etmek için çerezleri kullanıyoruz. “Tümünü Kabul Et”e tıklayarak, çerez kullanımımıza izin vermiş olursunuz. '));
     var a = document.createElement('a');
     a.href = '/gizlilik/#cerezler';
     a.textContent = 'Ayrıntılar';
@@ -98,7 +102,7 @@
     var r = document.createElement('div');
     r.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap';
     r.appendChild(dugme('Reddet', false, function () { sec('red'); }));
-    r.appendChild(dugme('Kabul et', true, function () { sec('kabul'); }));
+    r.appendChild(dugme('Tümünü Kabul Et', true, function () { sec('kabul'); }));
     k.appendChild(p);
     k.appendChild(r);
     document.body.appendChild(k);
