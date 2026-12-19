@@ -624,7 +624,7 @@ export function ToTop({ show, onPress }: { show: boolean; onPress: () => void })
   const c = useColors();
   const anim: any = { transitionProperty: 'opacity, transform', transitionDuration: '500ms', transitionTimingFunction: EASE };
   return (
-    <View pointerEvents={show ? 'box-none' : 'none'} style={[{ position: 'absolute', right: 16, bottom: 16, opacity: show ? 1 : 0, transform: [{ translateY: show ? 0 : 16 }, { scale: show ? 1 : 0.85 }] }, anim]}>
+    <View pointerEvents={show ? 'box-none' : 'none'} style={[{ position: 'absolute', right: 16, bottom: 16, opacity: show ? 1 : 0, transform: [{ translateY: show ? 0 : 16 }, { scale: show ? 1 : 0.95 }] }, anim]}>
       <PressScale onPress={onPress} accessibilityRole="button" accessibilityLabel={t('Yukarı çık')} scaleTo={0.92}
         style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, alignItems: 'center', justifyContent: 'center', boxShadow: shadows.soft }}>
         <View style={{ transform: [{ rotate: '90deg' }] }}><Icon name="back" size={20} color={c.ink} /></View>
